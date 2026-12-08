@@ -1,0 +1,136 @@
+import { addDays, at, toISODate, type Area, type Item } from "@lapso/core";
+
+export type View = "today" | "inbox" | "upcoming" | "notes";
+
+export const VIEWS: Array<{ id: View; label: string; keys: string }> = [
+  { id: "today", label: "Hoje", keys: "G H" },
+  { id: "inbox", label: "Inbox", keys: "G I" },
+  { id: "upcoming", label: "Próximos", keys: "G P" },
+  { id: "notes", label: "Notas", keys: "G N" },
+];
+
+export interface Section {
+  id: string;
+  title: string;
+  items: Item[];
+  collapsible?: boolean;
+}
+
+export interface Focus {
+  item: Item;
+  kind: "current" | "next";
+  start: Date;
+  end: Date;
+}
+
+export interface ViewModel {
+  focus: Focus | null;
+  sections: Section[];
+}
+
+/** Duração assumida quando o item não diz. */
+export const durationOf = (i: Item) => i.durationMin ?? (i.type === "event" ? 60 : 30);
+
+export function bounds(i: Item): { start: Date; end: Date } | null {
+  if (!i.date || !i.time) return null;
+  const start = at(i.date, i.time);
+  return { start, end: new Date(start.getTime() + durationOf(i) * 60_000) };
+}
+
+const isOpen = (i: Item) => i.status === "open";
+const sameLocalDay = (iso: string | null, day: string) => !!iso && toISODate(new Date(iso)) === day;
+const byTime = (a: Item, b: Item) => (a.time ?? "99").localeCompare(b.time ?? "99");
+const newestFirst = (a: Item, b: Item) => b.createdAt.localeCompare(a.createdAt);
+
+/** Item sem conclusão cujo dia ou horário já passou. */
+export function isOverdue(i: Item, now: Date): boolean {
+  if (i.status !== "open" || !i.date || i.type === "note") return false;
+  const today = toISODate(now);
+  if (i.date < today) return true;
+  if (i.date > today || !i.time || i.type === "event") return false;
+  return bounds(i)!.end <= now;
+}
+
+function today(items: Item[], now: Date): ViewModel {
+  const day = toISODate(now);
+  const scheduled = items.filter((i) => isOpen(i) && !i.inInbox && i.type !== "note" && i.date && i.date <= day);
+
+  const timedToday = scheduled
+    .filter((i) => i.date === day && i.time && !(i.type !== "event" && isOverdue(i, now)))
+    .sort(byTime);
+  const passedEvents = timedToday.filter((i) => i.type === "event" && bounds(i)!.end <= now);
+  const upcomingToday = timedToday.filter((i) => !passedEvents.includes(i));
+
+  let focus: Focus | null = null;
+  const current = upcomingToday.find((i) => bounds(i)!.start <= now);
+  const next = upcomingToday.find((i) => bounds(i)!.start > now);
+  const chosen = current ?? next;
+  if (chosen) focus = { item: chosen, kind: current ? "current" : "next", ...bounds(chosen)! };
+
+  const later = upcomingToday.filter((i) => i !== chosen);
+  const untimed = scheduled
+    .filter((i) => !timedToday.includes(i))
+    .sort((a, b) => Number(isOverdue(b, now)) - Number(isOverdue(a, now)) || a.createdAt.localeCompare(b.createdAt));
+  const done = items
+    .filter((i) => i.status === "done" && sameLocalDay(i.completedAt, day))
+    .concat(passedEvents)
+    .sort(byTime);
+
+  return {
+    focus,
+    sections: [
+      { id: "later", title: "Mais tarde", items: later },
+      { id: "untimed", title: "Sem horário", items: untimed },
+      { id: "done", title: "Concluídas", items: done, collapsible: true },
+    ],
+  };
+}
+
+function upcoming(items: Item[], now: Date): ViewModel {
+  const sections: Section[] = [];
+  for (let d = 1; d <= 7; d++) {
+    const day = toISODate(addDays(now, d));
+    const list = items
+      .filter((i) => isOpen(i) && !i.inInbox && i.type !== "note" && i.date === day)
+      .sort(byTime);
+    if (list.length) sections.push({ id: day, title: day, items: list });
+  }
+  return { focus: null, sections };
+}
+
+export function buildView(view: View, all: Item[], now: Date, area: Area | null): ViewModel {
+  const items = area ? all.filter((i) => i.area === area) : all;
+  switch (view) {
+    case "today":
+      return today(items, now);
+    case "upcoming":
+      return upcoming(items, now);
+    case "inbox":
+      return {
+        focus: null,
+        sections: [{ id: "inbox", title: "", items: items.filter((i) => isOpen(i) && i.inInbox).sort(newestFirst) }],
+      };
+    case "notes":
+      return {
+        focus: null,
+        sections: [
+          {
+            id: "notes",
+            title: "",
+            items: items.filter((i) => isOpen(i) && !i.inInbox && i.type === "note").sort(newestFirst),
+          },
+        ],
+      };
+  }
+}
+
+/** Ordem de navegação com J/K: foco primeiro, depois cada seção aberta. */
+export function navigable(model: ViewModel, collapsed: Set<string>): Item[] {
+  const list: Item[] = model.focus ? [model.focus.item] : [];
+  for (const s of model.sections) if (!(s.collapsible && collapsed.has(s.id))) list.push(...s.items);
+  return list;
+}
+
+export function inboxCount(all: Item[]): number {
+  return all.filter((i) => isOpen(i) && i.inInbox).length;
+}

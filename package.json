@@ -1,0 +1,12 @@
+{
+  "name": "lapso",
+  "private": true,
+  "packageManager": "pnpm@11.21.0",
+  "scripts": {
+    "dev": "pnpm --filter @lapso/desktop tauri dev",
+    "dev:api": "pnpm --filter @lapso/api dev",
+    "build": "pnpm --filter @lapso/desktop tauri build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  }
+}

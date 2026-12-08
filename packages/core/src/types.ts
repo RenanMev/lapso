@@ -1,0 +1,83 @@
+import { z } from "zod";
+
+export const ITEM_TYPES = ["task", "event", "reminder", "note"] as const;
+export const AREAS = ["trabalho", "pessoal", "casa"] as const;
+
+export type ItemType = (typeof ITEM_TYPES)[number];
+export type Area = (typeof AREAS)[number];
+
+/** Abaixo disso o item vai pro Inbox, mesmo que tenha data. */
+export const LOW_CONFIDENCE = 0.6;
+
+/**
+ * Um item extraído de um texto livre. É o formato que o parser local e a IA
+ * devolvem, e o mesmo que o servidor valida com zod.
+ */
+export const parsedItemSchema = z.object({
+  type: z.enum(ITEM_TYPES),
+  title: z.string(),
+  /** Data local no formato YYYY-MM-DD, ou null. */
+  date: z.string().nullable(),
+  /** Hora local no formato HH:MM, ou null. */
+  time: z.string().nullable(),
+  durationMin: z.number().int().nullable(),
+  area: z.enum(AREAS).nullable(),
+  /** 0 a 1. */
+  confidence: z.number(),
+});
+
+export type ParsedItem = z.infer<typeof parsedItemSchema>;
+
+export const classifyRequestSchema = z.object({
+  text: z.string().min(1).max(4000),
+  /** Data e hora local de quem capturou, ex.: 2026-12-08T14:30. */
+  now: z.string(),
+  timezone: z.string().optional(),
+});
+export type ClassifyRequest = z.infer<typeof classifyRequestSchema>;
+
+export const classifyResponseSchema = z.object({
+  items: z.array(parsedItemSchema),
+});
+export type ClassifyResponse = z.infer<typeof classifyResponseSchema>;
+
+export type ItemStatus = "open" | "done" | "discarded";
+
+/**
+ * local: só o parser local rodou e a IA ainda vai rodar.
+ * pending: aguardando a IA (ex.: offline).
+ * done: a IA já processou.
+ * skipped: salvo sem IA (Ctrl+Enter).
+ * failed: a IA falhou de vez; fica o resultado do parser local.
+ */
+export type AiStatus = "pending" | "done" | "skipped" | "failed";
+
+export interface Item extends ParsedItem {
+  id: string;
+  captureId: string;
+  /** Texto original da captura inteira. */
+  raw: string;
+  status: ItemStatus;
+  inInbox: boolean;
+  aiStatus: AiStatus;
+  userEdited: boolean;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
+export type Destination = "inbox" | "today" | "upcoming" | "notes";
+
+export const DESTINATION_LABEL: Record<Destination, string> = {
+  inbox: "Inbox",
+  today: "Hoje",
+  upcoming: "Próximos",
+  notes: "Notas",
+};
+
+export const TYPE_LABEL: Record<ItemType, string> = {
+  task: "Tarefa",
+  event: "Evento",
+  reminder: "Lembrete",
+  note: "Nota",
+};

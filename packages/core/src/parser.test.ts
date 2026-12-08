@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import { parse, splitSegments } from "./parser";
+import { destinationFor } from "./route";
+
+// Terça-feira, 8 de dezembro de 2026, 14:30.
+const now = new Date(2026, 11, 8, 14, 30);
+const one = (text: string) => {
+  const items = parse(text, { now });
+  expect(items).toHaveLength(1);
+  return items[0]!;
+};
+
+describe("splitSegments", () => {
+  it("divide no 'e' seguido de verbo", () => {
+    expect(splitSegments("reunião amanhã 15h e lembrar de mandar a proposta")).toEqual([
+      "reunião amanhã 15h",
+      "lembrar de mandar a proposta",
+    ]);
+  });
+  it("não divide listas de compras", () => {
+    expect(splitSegments("comprar pão, leite e ovos")).toEqual(["comprar pão, leite e ovos"]);
+  });
+  it("divide em quebra de linha e ponto e vírgula", () => {
+    expect(splitSegments("a; b\nc")).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("parse", () => {
+  it("exemplo do PRD: evento + lembrete herdando a data", () => {
+    const [ev, rem] = parse("reunião amanhã 15h e lembrar de mandar a proposta", { now });
+    expect(ev).toMatchObject({ type: "event", title: "Reunião", date: "2026-12-09", time: "15:00", durationMin: 60, area: "trabalho" });
+    expect(rem).toMatchObject({ type: "reminder", title: "Mandar a proposta", date: "2026-12-09", time: null });
+  });
+
+  it("dia da semana com hora", () => {
+    expect(one("call com o cliente quinta 10h")).toMatchObject({
+      type: "event", title: "Call com o cliente", date: "2026-12-10", time: "10:00", area: "trabalho",
+    });
+  });
+
+  it("mesmo dia da semana vai pra semana seguinte", () => {
+    expect(one("terça dentista").date).toBe("2026-12-15");
+    expect(one("nesta terça dentista").date).toBe("2026-12-08");
+  });
+
+  it("às 3 da tarde e às 3 sem período", () => {
+    expect(one("ligar pro banco às 3 da tarde").time).toBe("15:00");
+    expect(one("ligar pro banco às 3").time).toBe("15:00");
+    expect(one("ligar pro banco às 3").title).toBe("Ligar pro banco");
+  });
+
+  it("hora sem dia é hoje", () => {
+    expect(one("pagar boleto 16h30")).toMatchObject({ type: "task", date: "2026-12-08", time: "16:30" });
+  });
+
+  it("datas numéricas e por extenso", () => {
+    expect(one("entregar relatório 15/12").date).toBe("2026-12-15");
+    expect(one("renovar passaporte 3/1").date).toBe("2027-01-03");
+    expect(one("aniversário da mãe 20 de janeiro").date).toBe("2027-01-20");
+    expect(one("pagar aluguel dia 10").date).toBe("2026-12-10");
+    expect(one("pagar aluguel dia 5").date).toBe("2027-01-05");
+  });
+
+  it("relativos", () => {
+    expect(one("tirar o bolo do forno em 30 min")).toMatchObject({ date: "2026-12-08", time: "15:00" });
+    expect(one("responder o João daqui a 2 dias").date).toBe("2026-12-10");
+    expect(one("revisar PR depois de amanhã").date).toBe("2026-12-10");
+    expect(one("planejar sprint semana que vem").date).toBe("2026-12-14");
+  });
+
+  it("intervalo vira hora + duração", () => {
+    expect(one("workshop amanhã das 14h às 16h30")).toMatchObject({ time: "14:00", durationMin: 150 });
+  });
+
+  it("duração explícita", () => {
+    expect(one("estudar inglês amanhã às 19h por 1h")).toMatchObject({ time: "19:00", durationMin: 60, title: "Estudar inglês" });
+  });
+
+  it("notas", () => {
+    expect(one("ideia: app que lembra de beber água")).toMatchObject({ type: "note", title: "App que lembra de beber água" });
+    expect(one("nota: a senha do wifi fica na geladeira").type).toBe("note");
+  });
+
+  it("lembrete com 'me lembra'", () => {
+    expect(one("me lembra de tomar o remédio às 22h")).toMatchObject({
+      type: "reminder", title: "Tomar o remédio", time: "22:00", area: "pessoal",
+    });
+  });
+
+  it("período do dia", () => {
+    expect(one("ligar pra mãe amanhã à noite")).toMatchObject({ date: "2026-12-09", time: "20:00", title: "Ligar pra mãe" });
+  });
+
+  it("'boleto da net' é casa e, sem data, vai pro Inbox", () => {
+    const item = one("boleto da net");
+    expect(item.area).toBe("casa");
+    expect(destinationFor(item, "2026-12-08")).toBe("inbox");
+  });
+
+  it("roteamento", () => {
+    expect(destinationFor(one("call quinta 10h"), "2026-12-08")).toBe("upcoming");
+    expect(destinationFor(one("pagar boleto hoje"), "2026-12-08")).toBe("today");
+    expect(destinationFor(one("ideia: podcast"), "2026-12-08")).toBe("notes");
+  });
+});

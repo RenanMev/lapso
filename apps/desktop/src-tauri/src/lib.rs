@@ -1,0 +1,290 @@
+//! Parte nativa do Lapso: atalho global, bandeja, janelas e banco local.
+//! Todo o resto (interface, parser, fila da IA) fica no TypeScript.
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WindowEvent};
+use tauri_plugin_autostart::ManagerExt as _;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_sql::{Migration, MigrationKind};
+
+const DEFAULT_SHORTCUT: &str = "Ctrl+Alt+N";
+const DB_URL: &str = "sqlite:lapso.db";
+/// A barra fica a cerca de 22% do topo do monitor.
+const CAPTURE_TOP_RATIO: f64 = 0.22;
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase", default)]
+struct Settings {
+    shortcut: String,
+    /// O autostart é ligado uma vez na primeira execução; depois respeita a escolha da pessoa.
+    autostart_initialized: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self { shortcut: DEFAULT_SHORTCUT.into(), autostart_initialized: false }
+    }
+}
+
+#[derive(Serialize, Clone, Default)]
+#[serde(rename_all = "camelCase")]
+struct ShortcutStatus {
+    accelerator: String,
+    registered: bool,
+    error: Option<String>,
+    /// No Wayland o atalho registrado pode não disparar com outro app em foco.
+    wayland: bool,
+}
+
+#[derive(Default)]
+struct AppState {
+    status: Mutex<ShortcutStatus>,
+}
+
+fn settings_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join("settings.json"))
+}
+
+fn load_settings(app: &AppHandle) -> Settings {
+    settings_path(app)
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save_settings(app: &AppHandle, settings: &Settings) -> Result<(), String> {
+    let path = settings_path(app).ok_or("sem pasta de configuração")?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let json = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
+    std::fs::write(path, json).map_err(|e| e.to_string())
+}
+
+fn is_wayland() -> bool {
+    cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some()
+}
+
+/// Troca o atalho de captura. Em caso de erro, tenta voltar ao anterior.
+fn apply_shortcut(app: &AppHandle, accel: &str) -> ShortcutStatus {
+    let gs = app.global_shortcut();
+    let _ = gs.unregister_all();
+    let result = gs.register(accel);
+    let status = ShortcutStatus {
+        accelerator: accel.to_string(),
+        registered: result.is_ok(),
+        error: result.err().map(|e| e.to_string()),
+        wayland: is_wayland(),
+    };
+    *app.state::<AppState>().status.lock().unwrap() = status.clone();
+    let _ = app.emit("shortcut-status", status.clone());
+    status
+}
+
+/// Mostra a barra de captura no monitor onde está o mouse.
+/// A janela já existe escondida desde o início: aqui só posiciona e mostra.
+fn show_capture_window(app: &AppHandle) {
+    let Some(win) = app.get_webview_window("capture") else { return };
+    if let Ok(cursor) = app.cursor_position() {
+        if let Ok(Some(monitor)) = app.monitor_from_point(cursor.x, cursor.y) {
+            let pos = monitor.position();
+            let size = monitor.size();
+            let width = win.outer_size().map(|s| s.width as i32).unwrap_or(0);
+            let x = pos.x + (size.width as i32 - width) / 2;
+            let y = pos.y + (size.height as f64 * CAPTURE_TOP_RATIO) as i32;
+            let _ = win.set_position(PhysicalPosition::new(x, y));
+        }
+    }
+    let _ = app.emit_to("capture", "capture:open", ());
+    let _ = win.show();
+    let _ = win.set_focus();
+}
+
+fn show_main_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
+#[tauri::command]
+fn show_capture(app: AppHandle) {
+    show_capture_window(&app);
+}
+
+#[tauri::command]
+fn hide_capture(app: AppHandle) {
+    if let Some(win) = app.get_webview_window("capture") {
+        let _ = win.hide();
+    }
+}
+
+#[tauri::command]
+fn show_main(app: AppHandle) {
+    show_main_window(&app);
+}
+
+#[tauri::command]
+fn get_shortcut_status(state: tauri::State<'_, AppState>) -> ShortcutStatus {
+    state.status.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn set_shortcut(app: AppHandle, accelerator: String) -> Result<ShortcutStatus, String> {
+    let accelerator = accelerator.trim().to_string();
+    if accelerator.is_empty() {
+        return Err("atalho vazio".into());
+    }
+    let previous = load_settings(&app);
+    let status = apply_shortcut(&app, &accelerator);
+    if !status.registered {
+        let err = status.error.clone().unwrap_or_default();
+        apply_shortcut(&app, &previous.shortcut);
+        return Err(err);
+    }
+    save_settings(&app, &Settings { shortcut: accelerator, ..previous })?;
+    Ok(status)
+}
+
+fn migrations() -> Vec<Migration> {
+    vec![Migration {
+        version: 1,
+        description: "create_items_and_settings",
+        sql: r#"
+            CREATE TABLE items (
+                id TEXT PRIMARY KEY,
+                capture_id TEXT NOT NULL,
+                raw TEXT NOT NULL,
+                type TEXT NOT NULL,
+                title TEXT NOT NULL,
+                date TEXT,
+                time TEXT,
+                duration_min INTEGER,
+                area TEXT,
+                confidence REAL NOT NULL,
+                status TEXT NOT NULL DEFAULT 'open',
+                in_inbox INTEGER NOT NULL DEFAULT 0,
+                ai_status TEXT NOT NULL,
+                ai_attempts INTEGER NOT NULL DEFAULT 0,
+                user_edited INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                completed_at TEXT
+            );
+            CREATE INDEX idx_items_status_date ON items(status, date);
+            CREATE INDEX idx_items_capture ON items(capture_id);
+            CREATE INDEX idx_items_ai ON items(ai_status);
+            CREATE TABLE settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+        "#,
+        kind: MigrationKind::Up,
+    }]
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        // Primeiro: uma segunda execução (ex.: `lapso --capture`) só avisa a que já está aberta.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if argv.iter().any(|a| a == "--capture") {
+                show_capture_window(app);
+            } else {
+                show_main_window(app);
+            }
+        }))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state == ShortcutState::Pressed {
+                        show_capture_window(app);
+                    }
+                })
+                .build(),
+        )
+        .plugin(tauri_plugin_autostart::Builder::new().args(["--hidden"]).build())
+        .plugin(tauri_plugin_sql::Builder::default().add_migrations(DB_URL, migrations()).build())
+        .manage(AppState::default())
+        .invoke_handler(tauri::generate_handler![
+            show_capture,
+            hide_capture,
+            show_main,
+            get_shortcut_status,
+            set_shortcut
+        ])
+        .on_window_event(|window, event| match event {
+            // Fechar só esconde: o app continua na bandeja e o atalho segue ativo.
+            WindowEvent::CloseRequested { api, .. } => {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+            // Clicar fora da barra de captura fecha a barra.
+            WindowEvent::Focused(false) if window.label() == "capture" => {
+                let _ = window.hide();
+            }
+            _ => {}
+        })
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let mut settings = load_settings(&handle);
+
+            // Abre junto com o sistema: liga na primeira execução de um build instalado.
+            if !settings.autostart_initialized {
+                if !cfg!(debug_assertions) {
+                    let _ = handle.autolaunch().enable();
+                }
+                settings.autostart_initialized = true;
+                let _ = save_settings(&handle, &settings);
+            }
+
+            apply_shortcut(&handle, &settings.shortcut);
+
+            // Bandeja (Windows) / área de indicadores (Linux).
+            let capture_i = MenuItem::with_id(app, "capture", "Capturar", true, None::<&str>)?;
+            let open_i = MenuItem::with_id(app, "open", "Abrir Lapso", true, None::<&str>)?;
+            let sep = PredefinedMenuItem::separator(app)?;
+            let quit_i = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&capture_i, &open_i, &sep, &quit_i])?;
+            let mut tray = TrayIconBuilder::with_id("lapso-tray")
+                .tooltip("Lapso")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "capture" => show_capture_window(app),
+                    "open" => show_main_window(app),
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        show_main_window(tray.app_handle());
+                    }
+                });
+            if let Some(icon) = app.default_window_icon() {
+                tray = tray.icon(icon.clone());
+            }
+            tray.build(app)?;
+
+            let args: Vec<String> = std::env::args().collect();
+            if args.iter().any(|a| a == "--capture") {
+                show_capture_window(&handle);
+            } else if !args.iter().any(|a| a == "--hidden") {
+                show_main_window(&handle);
+            }
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("erro ao iniciar o Lapso");
+}
