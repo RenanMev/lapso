@@ -25,15 +25,8 @@ function useNow(intervalMs = 15_000): Date {
   return now;
 }
 
-const EMPTY: Record<View, React.ReactNode> = {
-  today: (
-    <>
-      Nada pra hoje. Capture com <kbd>Ctrl</kbd>
-      <kbd>Alt</kbd>
-      <kbd>N</kbd> de qualquer lugar.
-    </>
-  ),
-  inbox: <>Inbox zerado. Tudo que a IA não tiver certeza aparece aqui.</>,
+const EMPTY: Record<Exclude<View, "today">, React.ReactNode> = {
+  inbox: <>Inbox zerado. Aqui chegam capturas de baixa confiança e tarefas ou lembretes sem data.</>,
   upcoming: <>Nada nos próximos 7 dias.</>,
   notes: (
     <>
@@ -51,7 +44,8 @@ export function App() {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(["done"]));
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  /** `undo`: a ação entrou no histórico, então o Ctrl+Z tem o que desfazer. */
+  const [toast, setToast] = useState<{ msg: string; undo: boolean } | null>(null);
   const [shortcut, setShortcut] = useState<ShortcutStatus | null>(null);
   const toastTimer = useRef<number>(undefined);
   const now = useNow();
@@ -94,8 +88,8 @@ export function App() {
     };
   }, [items, now, area]);
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
+  const showToast = useCallback((msg: string, undo = true) => {
+    setToast({ msg, undo });
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
@@ -110,17 +104,38 @@ export function App() {
     [nav, selected],
   );
 
+  /** Roda uma gravação; em falha avisa sem fingir sucesso e devolve `null`. */
+  const persist = useCallback(
+    async <T,>(p: Promise<T>): Promise<T | null> => {
+      try {
+        return await p;
+      } catch (e) {
+        if (e instanceof actions.ItemGoneError) {
+          setSelectedId(null);
+          setEditingId(null);
+          reload();
+          showToast(e.message, false);
+        } else {
+          showToast("Não foi possível salvar. Tente de novo.", false);
+        }
+        return null;
+      }
+    },
+    [reload, showToast],
+  );
+
   /** Depois de uma ação que tira o item da lista, a seleção vai pro vizinho. */
   const act = useCallback(
     async (fn: (i: Item) => Promise<string>) => {
       if (!selected) return;
       const idx = nav.indexOf(selected);
       const neighbor = nav[idx + 1] ?? nav[idx - 1];
-      const label = await fn(selected);
+      const label = await persist(fn(selected));
+      if (label === null) return;
       if (neighbor) setSelectedId(neighbor.id);
       showToast(label);
     },
-    [selected, nav, showToast],
+    [selected, nav, persist, showToast],
   );
 
   const goTo = useCallback((v: View) => {
@@ -130,9 +145,10 @@ export function App() {
   }, []);
 
   const doUndo = useCallback(async () => {
-    const label = await actions.undo();
-    showToast(label ? `Desfeito: ${label.toLowerCase()}` : "Nada pra desfazer");
-  }, [showToast]);
+    const label = await persist(actions.undo().then((l) => ({ l })));
+    if (label === null) return;
+    showToast(label.l ? `Desfeito: ${label.l.toLowerCase()}` : "Nada pra desfazer", false);
+  }, [persist, showToast]);
 
   const capture = useCallback(() => invoke("show_capture"), []);
 
@@ -153,9 +169,11 @@ export function App() {
       d: guard(() => act(actions.deferToTomorrow)),
       t: guard(() => act(actions.bringToToday)),
       e: guard(() => selected && setEditingId(selected.id)),
-      Enter: guard(() =>
-        view === "inbox" ? act(actions.acceptSuggestion) : selected && setEditingId(selected.id),
-      ),
+      // Enter no CTA do vazio é do botão; nos demais focos (ex.: barra lateral) age no item.
+      Enter: (e) => {
+        if (e.target instanceof HTMLElement && e.target.classList.contains("empty-action")) return;
+        guard(() => (view === "inbox" ? act(actions.acceptSuggestion) : selected && setEditingId(selected.id)))(e);
+      },
       Backspace: guard(() => view === "inbox" && act(actions.discard)),
       Delete: guard(() => act(actions.discard)),
       "g h": guard(() => goTo("today")),
@@ -203,10 +221,10 @@ export function App() {
     selected: selected?.id === item.id,
     editing: editingId === item.id,
     onSelect: () => setSelectedId(item.id),
-    onToggle: () => actions.toggleDone(item).then(showToast),
+    onToggle: () => persist(actions.toggleDone(item)).then((label) => label !== null && showToast(label)),
     onRename: (title: string) => {
       setEditingId(null);
-      actions.rename(item, title).then(showToast);
+      persist(actions.rename(item, title)).then((label) => label !== null && showToast(label));
     },
     onCancelEdit: () => setEditingId(null),
   });
@@ -248,7 +266,8 @@ export function App() {
           {area && <span className="chip">{area}</span>}
           <span className="clock mono">{toHHMM(now)}</span>
         </header>
-        <div className="content" role="listbox" aria-label={TITLES[view]}>
+        {/* Vazio não é lista: sem listbox, o CTA não fica dentro de um papel que só aceita opções. */}
+        <div className="content" role={empty ? undefined : "listbox"} aria-label={empty ? undefined : TITLES[view]}>
           {model.focus && (
             <FocusCard
               focus={model.focus}
@@ -287,7 +306,24 @@ export function App() {
               </section>
             );
           })}
-          {empty && <div className="empty">{EMPTY[view]}</div>}
+          {empty && (
+            <div className="empty">
+              {view === "today" ? (
+                <>
+                  Nada pra hoje.
+                  <button className="btn empty-action" onClick={capture}>
+                    Capturar
+                    <span className="keys">
+                      <kbd>N</kbd>
+                      <kbd>N</kbd>
+                    </span>
+                  </button>
+                </>
+              ) : (
+                EMPTY[view]
+              )}
+            </div>
+          )}
         </div>
       </main>
 
@@ -307,10 +343,12 @@ export function App() {
       {settingsOpen && <Settings status={shortcut} onClose={() => setSettingsOpen(false)} />}
       {toast && (
         <div className="toast" role="status">
-          {toast}
-          <span className="undo">
-            <kbd>Ctrl</kbd> <kbd>Z</kbd> desfaz
-          </span>
+          {toast.msg}
+          {toast.undo && (
+            <span className="undo">
+              <kbd>Ctrl</kbd> <kbd>Z</kbd> desfaz
+            </span>
+          )}
         </div>
       )}
     </div>

@@ -10,11 +10,24 @@ interface Snapshot {
 const undoStack: Snapshot[] = [];
 const MAX_UNDO = 50;
 
+/** O item não existe mais com esse id: a IA refinou a captura enquanto ele estava na tela. */
+export class ItemGoneError extends Error {
+  constructor() {
+    super("Esse item foi atualizado pela IA. Selecione-o de novo.");
+  }
+}
+
+async function writeAll(items: Item[]): Promise<void> {
+  for (const i of items) if (!(await writeItem(i))) throw new ItemGoneError();
+}
+
+/** Só entra no histórico o que foi gravado de fato. */
 async function mutate(label: string, items: Item[], change: (i: Item) => Partial<Item>): Promise<string> {
-  undoStack.push({ label, items: items.map((i) => ({ ...i })) });
-  if (undoStack.length > MAX_UNDO) undoStack.shift();
+  const before = items.map((i) => ({ ...i }));
   const now = new Date().toISOString();
-  for (const i of items) await writeItem({ ...i, ...change(i), updatedAt: now });
+  await writeAll(items.map((i) => ({ ...i, ...change(i), updatedAt: now })));
+  undoStack.push({ label, items: before });
+  if (undoStack.length > MAX_UNDO) undoStack.shift();
   await notifyChanged();
   return label;
 }
@@ -49,7 +62,14 @@ export const rename = (i: Item, title: string) =>
 export async function undo(): Promise<string | null> {
   const snap = undoStack.pop();
   if (!snap) return null;
-  for (const i of snap.items) await writeItem(i);
+  try {
+    await writeAll(snap.items);
+  } catch (e) {
+    // Falha de gravação: o passo volta pra pilha e dá pra tentar de novo.
+    // Item que sumiu não tem o que restaurar, então o passo é descartado.
+    if (!(e instanceof ItemGoneError)) undoStack.push(snap);
+    throw e;
+  }
   await notifyChanged();
   return snap.label;
 }

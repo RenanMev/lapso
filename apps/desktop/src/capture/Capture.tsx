@@ -43,13 +43,18 @@ function destinationText(item: ParsedItem, today: string): { label: string; inbo
 
 export function Capture() {
   const [text, setText] = useState("");
-  const [saved, setSaved] = useState<number | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [ai, setAi] = useState<AiPreview | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [cfg, setCfg] = useState<AiConfig | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const savingRef = useRef(false);
+  const generationRef = useRef(0);
+  const confirmationTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancelAiPreview = useRef<(() => void) | undefined>(undefined);
 
   const trimmed = text.trim();
   const today = toISODate(new Date());
@@ -57,31 +62,55 @@ export function Capture() {
   const aiFresh = ai !== null && ai.text === trimmed;
   const preview = aiFresh ? ai.items : local;
 
+  const invalidate = useCallback(() => {
+    generationRef.current++;
+    clearTimeout(confirmationTimer.current);
+    cancelAiPreview.current?.();
+  }, []);
+
   const reset = useCallback(() => {
+    invalidate();
     setText("");
     setSaved(null);
+    setSaveError(false);
     setAi(null);
     setAiLoading(false);
     savingRef.current = false;
-  }, []);
+    setSaving(false);
+  }, [invalidate]);
 
   // Abrir: limpa, relê a configuração e foca o campo.
   useEffect(() => {
     document.body.classList.add("capture-body");
-    const focus = () => requestAnimationFrame(() => inputRef.current?.focus());
-    getAiConfig().then(setCfg);
+    let active = true;
+    const focus = () => {
+      if (!active) return;
+      const generation = generationRef.current;
+      requestAnimationFrame(() => {
+        if (generation === generationRef.current) inputRef.current?.focus();
+      });
+    };
+    const loadConfig = async () => {
+      const generation = generationRef.current;
+      const config = await getAiConfig();
+      if (generation === generationRef.current) setCfg(config);
+    };
+    void loadConfig();
     const un1 = listen("capture:open", () => {
+      if (!active) return;
       reset();
-      getAiConfig().then(setCfg);
+      void loadConfig();
       focus();
     });
     const un2 = getCurrentWindow().onFocusChanged(({ payload }) => payload && focus());
     focus();
     return () => {
+      active = false;
+      invalidate();
       un1.then((f) => f());
       un2.then((f) => f());
     };
-  }, [reset]);
+  }, [invalidate, reset]);
 
   // A janela acompanha a altura do conteúdo (a área transparente não recebe clique).
   useEffect(() => {
@@ -112,9 +141,14 @@ export function Capture() {
         if (!ctrl.signal.aborted) setAiLoading(false);
       }
     }, AI_DEBOUNCE_MS);
-    return () => {
+    const cancel = () => {
       clearTimeout(timer);
       ctrl.abort();
+    };
+    cancelAiPreview.current = cancel;
+    return () => {
+      cancel();
+      cancelAiPreview.current = undefined;
     };
   }, [cfg, trimmed, saved, ai]);
 
@@ -126,23 +160,35 @@ export function Capture() {
   const save = useCallback(
     async (useAi: boolean) => {
       if (!trimmed || savingRef.current) return;
+      const generation = generationRef.current;
       savingRef.current = true;
-      let count = 1;
-      if (!useAi) {
-        await saveRawToInbox(trimmed);
-      } else if (aiFresh) {
-        await saveCapture(trimmed, ai.items, "done");
-        count = ai.items.length;
-      } else {
-        // Grava já com o parser local; a IA refina em segundo plano quando puder.
-        await saveCapture(trimmed, local, cfg ? "pending" : "skipped");
-        count = local.length;
+      setSaving(true);
+      setSaveError(false);
+      let confirmation = "Salvo no Inbox";
+      try {
+        if (useAi && preview.length > 0) {
+          const items = await saveCapture(trimmed, preview, aiFresh ? "done" : cfg ? "pending" : "skipped");
+          if (!items.length) throw new Error("Nenhum item foi salvo");
+          confirmation = items.length === 1 ? "Salvo" : `${items.length} itens salvos`;
+        } else {
+          await saveRawToInbox(trimmed);
+        }
+      } catch {
+        if (generation !== generationRef.current) return;
+        savingRef.current = false;
+        setSaving(false);
+        setSaveError(true);
+        inputRef.current?.focus();
+        return;
       }
-      await notifyChanged();
-      setSaved(count);
-      setTimeout(close, CONFIRM_MS);
+      void notifyChanged().catch((error) => console.warn("Falha ao avisar a janela principal", error));
+      if (generation !== generationRef.current) return;
+      setSaved(confirmation);
+      confirmationTimer.current = setTimeout(() => {
+        if (generation === generationRef.current) close();
+      }, CONFIRM_MS);
     },
-    [trimmed, aiFresh, ai, local, cfg, close],
+    [trimmed, preview, aiFresh, cfg, close],
   );
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -161,7 +207,7 @@ export function Capture() {
         {saved !== null ? (
           <div className="saved" role="status">
             <span className="check">✓</span>
-            {saved === 1 ? "Salvo" : `${saved} itens salvos`}
+            {saved}
           </div>
         ) : (
           <>
@@ -170,7 +216,10 @@ export function Capture() {
               <input
                 ref={inputRef}
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                readOnly={saving}
+                onChange={(e) => {
+                  if (!savingRef.current) setText(e.target.value);
+                }}
                 onKeyDown={onKeyDown}
                 placeholder="O que você não quer esquecer?"
                 aria-label="Capturar"
@@ -178,6 +227,11 @@ export function Capture() {
                 autoComplete="off"
               />
             </div>
+            {saveError && (
+              <div className="capture-error" role="alert">
+                Não foi possível salvar. Use o mesmo atalho para tentar novamente.
+              </div>
+            )}
             {preview.length > 0 && (
               <div className="preview" aria-live="polite">
                 {preview.map((item, i) => {

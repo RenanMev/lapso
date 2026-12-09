@@ -1,4 +1,5 @@
 import Database from "@tauri-apps/plugin-sql";
+import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import {
   needsInbox,
@@ -12,7 +13,11 @@ import {
 
 let dbPromise: Promise<Database> | null = null;
 /** As duas janelas abrem o mesmo arquivo; as migrações rodam no Rust. */
-export const db = () => (dbPromise ??= Database.load("sqlite:lapso.db"));
+export const db = () =>
+  (dbPromise ??= Database.load("sqlite:lapso.db").catch((error) => {
+    dbPromise = null;
+    throw error;
+  }));
 
 // ---------------------------------------------------------------------------
 // Aviso entre janelas: a captura grava, a janela principal recarrega.
@@ -78,18 +83,17 @@ export async function loadItems(): Promise<Item[]> {
   return rows.map(toItem);
 }
 
-const INSERT_SQL = `INSERT INTO items
+const INSERT_ITEMS = `INSERT INTO items
   (id, capture_id, raw, type, title, date, time, duration_min, area, confidence,
-   status, in_inbox, ai_status, ai_attempts, user_edited, created_at, updated_at, completed_at)
-  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`;
+   status, in_inbox, ai_status, ai_attempts, user_edited, created_at, updated_at, completed_at)`;
 
-async function insertItem(item: Item, attempts = 0) {
-  await (await db()).execute(INSERT_SQL, [
+function itemValues(item: Item) {
+  return [
     item.id, item.captureId, item.raw, item.type, item.title, item.date, item.time,
     item.durationMin, item.area, item.confidence, item.status, item.inInbox ? 1 : 0,
-    item.aiStatus, attempts, item.userEdited ? 1 : 0, item.createdAt, item.updatedAt,
+    item.aiStatus, 0, item.userEdited ? 1 : 0, item.createdAt, item.updatedAt,
     item.completedAt,
-  ]);
+  ];
 }
 
 function newItem(captureId: string, raw: string, p: ParsedItem, aiStatus: AiStatus, createdAt: string): Item {
@@ -113,7 +117,16 @@ export async function saveCapture(raw: string, parsed: ParsedItem[], aiStatus: A
   const captureId = crypto.randomUUID();
   const now = new Date().toISOString();
   const items = parsed.map((p) => newItem(captureId, raw, p, aiStatus, now));
-  for (const it of items) await insertItem(it);
+  // Um único INSERT é atômico no SQLite, inclusive quando alguma linha falha.
+  await (await db()).execute(
+    `${INSERT_ITEMS}
+     SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, value ->> 4,
+            value ->> 5, value ->> 6, value ->> 7, value ->> 8, value ->> 9,
+            value ->> 10, value ->> 11, value ->> 12, value ->> 13, value ->> 14,
+            value ->> 15, value ->> 16, value ->> 17
+     FROM json_each($1)`,
+    [JSON.stringify(items.map((item) => itemValues(item)))],
+  );
   return items;
 }
 
@@ -127,9 +140,12 @@ export async function saveRawToInbox(raw: string): Promise<Item> {
   return item!;
 }
 
-/** Grava o estado completo de um item (usado para editar e para desfazer). */
-export async function writeItem(item: Item): Promise<void> {
-  await (await db()).execute(
+/**
+ * Grava o estado completo de um item (usado para editar e para desfazer).
+ * Devolve `false` quando o id não existe mais (ex.: a IA trocou o lote).
+ */
+export async function writeItem(item: Item): Promise<boolean> {
+  const result = await (await db()).execute(
     `UPDATE items SET type=$2, title=$3, date=$4, time=$5, duration_min=$6, area=$7,
        confidence=$8, status=$9, in_inbox=$10, ai_status=$11, user_edited=$12,
        updated_at=$13, completed_at=$14
@@ -140,6 +156,7 @@ export async function writeItem(item: Item): Promise<void> {
       item.updatedAt, item.completedAt,
     ],
   );
+  return result.rowsAffected > 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -168,22 +185,26 @@ export async function markCapture(captureId: string, status: AiStatus, attempts?
 }
 
 /**
- * Troca o resultado do parser local pelo da IA. Se a pessoa já mexeu em algum
- * item dessa captura (editou, concluiu, aceitou), a escolha dela vale e a IA
- * não sobrescreve nada.
+ * Troca o resultado do parser local pelo da IA numa transação no Rust
+ * (`capture_db.rs`). Se a pessoa já mexeu em algum item dessa captura
+ * (editou, concluiu, aceitou), a escolha dela vale e a IA não sobrescreve
+ * nada; se a captura sumiu, nada é recriado. Em falha, tudo volta ao que era
+ * e a captura segue pendente.
  */
 export async function applyAiResult(captureId: string, parsed: ParsedItem[]): Promise<void> {
-  const d = await db();
-  const rows = await d.select<Row[]>(`SELECT * FROM items WHERE capture_id=$1`, [captureId]);
-  const current = rows.map(toItem);
-  const touched = current.some((i) => i.userEdited || i.status !== "open" || i.aiStatus !== "pending");
-  if (touched || parsed.length === 0) {
-    await markCapture(captureId, "done");
-    return;
-  }
-  const first = current[0]!;
-  await d.execute(`DELETE FROM items WHERE capture_id=$1`, [captureId]);
-  for (const p of parsed) await insertItem(newItem(captureId, first.raw, p, "done", first.createdAt));
+  await db(); // o comando usa o pool que o plugin abre aqui
+  const items = parsed.map((p) => ({
+    id: crypto.randomUUID(),
+    type: p.type,
+    title: p.title,
+    date: p.date,
+    time: p.time,
+    durationMin: p.durationMin,
+    area: p.area,
+    confidence: p.confidence,
+    inInbox: needsInbox(p),
+  }));
+  await invoke("apply_ai_result", { captureId, items });
 }
 
 // ---------------------------------------------------------------------------
