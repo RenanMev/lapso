@@ -1,6 +1,6 @@
 /** Ações sobre itens. Toda ação guarda o estado anterior para o Ctrl+Z. */
 import { addDays, toISODate, type Item } from "@lapso/core";
-import { notifyChanged, writeItem } from "./db";
+import { writeItem } from "./db";
 
 interface Snapshot {
   label: string;
@@ -18,7 +18,7 @@ export class ItemGoneError extends Error {
 }
 
 async function writeAll(items: Item[]): Promise<void> {
-  for (const i of items) if (!(await writeItem(i))) throw new ItemGoneError();
+  for (const i of items) if (!(await writeItem({ ...i, userEdited: true }))) throw new ItemGoneError();
 }
 
 /** Só entra no histórico o que foi gravado de fato. */
@@ -28,7 +28,6 @@ async function mutate(label: string, items: Item[], change: (i: Item) => Partial
   await writeAll(items.map((i) => ({ ...i, ...change(i), updatedAt: now })));
   undoStack.push({ label, items: before });
   if (undoStack.length > MAX_UNDO) undoStack.shift();
-  await notifyChanged();
   return label;
 }
 
@@ -70,6 +69,5 @@ export async function undo(): Promise<string | null> {
     if (!(e instanceof ItemGoneError)) undoStack.push(snap);
     throw e;
   }
-  await notifyChanged();
   return snap.label;
 }

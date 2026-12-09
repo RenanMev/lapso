@@ -65,6 +65,7 @@ export function Capture() {
   const invalidate = useCallback(() => {
     generationRef.current++;
     clearTimeout(confirmationTimer.current);
+    confirmationTimer.current = undefined;
     cancelAiPreview.current?.();
   }, []);
 
@@ -79,7 +80,7 @@ export function Capture() {
     setSaving(false);
   }, [invalidate]);
 
-  // Abrir: limpa, relê a configuração e foca o campo.
+  // Reabrir após perder o foco preserva o rascunho e uma eventual falha.
   useEffect(() => {
     document.body.classList.add("capture-body");
     let active = true;
@@ -98,7 +99,6 @@ export function Capture() {
     void loadConfig();
     const un1 = listen("capture:open", () => {
       if (!active) return;
-      reset();
       void loadConfig();
       focus();
     });
@@ -110,7 +110,7 @@ export function Capture() {
       un1.then((f) => f());
       un2.then((f) => f());
     };
-  }, [invalidate, reset]);
+  }, [invalidate]);
 
   // A janela acompanha a altura do conteúdo (a área transparente não recebe clique).
   useEffect(() => {
@@ -194,7 +194,7 @@ export function Capture() {
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
       e.preventDefault();
-      close();
+      if (!savingRef.current) close();
     } else if (e.key === "Enter") {
       e.preventDefault();
       save(!(e.ctrlKey || e.metaKey));
@@ -229,7 +229,7 @@ export function Capture() {
             </div>
             {saveError && (
               <div className="capture-error" role="alert">
-                Não foi possível salvar. Use o mesmo atalho para tentar novamente.
+                Não foi possível salvar. Pressione Enter ou Ctrl+Enter para tentar novamente.
               </div>
             )}
             {preview.length > 0 && (

@@ -108,7 +108,9 @@ export function App() {
   const persist = useCallback(
     async <T,>(p: Promise<T>): Promise<T | null> => {
       try {
-        return await p;
+        const result = await p;
+        void reload().catch((error) => console.warn("Falha ao recarregar itens", error));
+        return result;
       } catch (e) {
         if (e instanceof actions.ItemGoneError) {
           setSelectedId(null);
