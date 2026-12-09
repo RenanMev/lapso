@@ -14,6 +14,7 @@ export interface Section {
   title: string;
   items: Item[];
   collapsible?: boolean;
+  revealed?: boolean;
 }
 
 export interface Focus {
@@ -86,25 +87,40 @@ function today(items: Item[], now: Date): ViewModel {
   };
 }
 
-function upcoming(items: Item[], now: Date): ViewModel {
+function upcoming(items: Item[], now: Date, revealedId?: string): ViewModel {
+  const scheduled = items.filter((i) => isOpen(i) && !i.inInbox && i.type !== "note");
+  const days = Array.from({ length: 7 }, (_, index) => toISODate(addDays(now, index + 1)));
+  const revealedDate = scheduled.find((i) => i.id === revealedId)?.date;
+  const weekEnd = toISODate(addDays(now, 7));
+  const revealedDay = revealedDate && revealedDate > weekEnd ? revealedDate : null;
+  if (revealedDay) days.push(revealedDay);
+
   const sections: Section[] = [];
-  for (let d = 1; d <= 7; d++) {
-    const day = toISODate(addDays(now, d));
-    const list = items
-      .filter((i) => isOpen(i) && !i.inInbox && i.type !== "note" && i.date === day)
-      .sort(byTime);
-    if (list.length) sections.push({ id: day, title: day, items: list });
+  for (const day of days) {
+    const list = scheduled.filter((i) => i.date === day).sort(byTime);
+    if (list.length) {
+      const section: Section = { id: day, title: day, items: list };
+      if (day === revealedDay) section.revealed = true;
+      sections.push(section);
+    }
   }
   return { focus: null, sections };
 }
 
-export function buildView(view: View, all: Item[], now: Date, area: Area | null): ViewModel {
+export function pickTarget(item: Item, today: string): { view: View; revealedId?: string } {
+  if (item.inInbox) return { view: "inbox" };
+  if (item.type === "note") return { view: "notes" };
+  if (item.date && item.date > today) return { view: "upcoming", revealedId: item.id };
+  return { view: "today" };
+}
+
+export function buildView(view: View, all: Item[], now: Date, area: Area | null, revealedId?: string): ViewModel {
   const items = area ? all.filter((i) => i.area === area) : all;
   switch (view) {
     case "today":
       return today(items, now);
     case "upcoming":
-      return upcoming(items, now);
+      return upcoming(items, now, revealedId);
     case "inbox":
       return {
         focus: null,

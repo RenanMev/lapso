@@ -1,6 +1,8 @@
 //! Parte nativa do Lapso: atalho global, bandeja, janelas e banco local.
 //! Todo o resto (interface, parser, fila da IA) fica no TypeScript.
 
+mod capture_db;
+
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -10,7 +12,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WindowEvent};
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
-use tauri_plugin_sql::{Migration, MigrationKind};
+use tauri_plugin_sql::{DbInstances, DbPool, Migration, MigrationKind};
 
 const DEFAULT_SHORTCUT: &str = "Ctrl+Alt+N";
 const DB_URL: &str = "sqlite:lapso.db";
@@ -152,6 +154,20 @@ fn set_shortcut(app: AppHandle, accelerator: String) -> Result<ShortcutStatus, S
     Ok(status)
 }
 
+/// Aplica o resultado da IA numa transação, usando o pool que o plugin SQL já abriu.
+#[tauri::command]
+async fn apply_ai_result(
+    dbs: tauri::State<'_, DbInstances>,
+    capture_id: String,
+    items: Vec<capture_db::AiItem>,
+) -> Result<capture_db::ApplyOutcome, String> {
+    let instances = dbs.0.read().await;
+    let Some(DbPool::Sqlite(pool)) = instances.get(DB_URL) else {
+        return Err("banco local ainda não foi aberto".into());
+    };
+    capture_db::apply_ai_result(pool, &capture_id, &items).await.map_err(|e| e.to_string())
+}
+
 fn migrations() -> Vec<Migration> {
     vec![Migration {
         version: 1,
@@ -217,7 +233,8 @@ pub fn run() {
             hide_capture,
             show_main,
             get_shortcut_status,
-            set_shortcut
+            set_shortcut,
+            apply_ai_result
         ])
         .on_window_event(|window, event| match event {
             // Fechar só esconde: o app continua na bandeja e o atalho segue ativo.
