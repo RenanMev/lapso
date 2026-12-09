@@ -1,6 +1,6 @@
 /** Ações sobre itens. Toda ação guarda o estado anterior para o Ctrl+Z. */
 import { addDays, toISODate, type Item } from "@lapso/core";
-import { notifyChanged, writeItem } from "./db";
+import { writeItem } from "./db";
 
 interface Snapshot {
   label: string;
@@ -10,12 +10,24 @@ interface Snapshot {
 const undoStack: Snapshot[] = [];
 const MAX_UNDO = 50;
 
+/** O item não existe mais com esse id: a IA refinou a captura enquanto ele estava na tela. */
+export class ItemGoneError extends Error {
+  constructor() {
+    super("Esse item foi atualizado pela IA. Selecione-o de novo.");
+  }
+}
+
+async function writeAll(items: Item[]): Promise<void> {
+  for (const i of items) if (!(await writeItem({ ...i, userEdited: true }))) throw new ItemGoneError();
+}
+
+/** Só entra no histórico o que foi gravado de fato. */
 async function mutate(label: string, items: Item[], change: (i: Item) => Partial<Item>): Promise<string> {
-  undoStack.push({ label, items: items.map((i) => ({ ...i })) });
-  if (undoStack.length > MAX_UNDO) undoStack.shift();
+  const before = items.map((i) => ({ ...i }));
   const now = new Date().toISOString();
-  for (const i of items) await writeItem({ ...i, ...change(i), updatedAt: now });
-  await notifyChanged();
+  await writeAll(items.map((i) => ({ ...i, ...change(i), updatedAt: now })));
+  undoStack.push({ label, items: before });
+  if (undoStack.length > MAX_UNDO) undoStack.shift();
   return label;
 }
 
@@ -49,7 +61,13 @@ export const rename = (i: Item, title: string) =>
 export async function undo(): Promise<string | null> {
   const snap = undoStack.pop();
   if (!snap) return null;
-  for (const i of snap.items) await writeItem(i);
-  await notifyChanged();
+  try {
+    await writeAll(snap.items);
+  } catch (e) {
+    // Falha de gravação: o passo volta pra pilha e dá pra tentar de novo.
+    // Item que sumiu não tem o que restaurar, então o passo é descartado.
+    if (!(e instanceof ItemGoneError)) undoStack.push(snap);
+    throw e;
+  }
   return snap.label;
 }

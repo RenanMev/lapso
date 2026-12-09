@@ -6,7 +6,7 @@ import { formatDayLong, toHHMM, toISODate, type Area, type Item } from "@lapso/c
 import * as actions from "../lib/actions";
 import { processQueue } from "../lib/ai";
 import { loadItems, onChanged } from "../lib/db";
-import { buildView, inboxCount, navigable, type View } from "../lib/views";
+import { buildView, inboxCount, navigable, pickTarget, type View } from "../lib/views";
 import { FocusCard } from "./FocusCard";
 import { ItemRow } from "./ItemRow";
 import { Palette, viewActions, type PaletteAction } from "./Palette";
@@ -25,15 +25,8 @@ function useNow(intervalMs = 15_000): Date {
   return now;
 }
 
-const EMPTY: Record<View, React.ReactNode> = {
-  today: (
-    <>
-      Nada pra hoje. Capture com <kbd>Ctrl</kbd>
-      <kbd>Alt</kbd>
-      <kbd>N</kbd> de qualquer lugar.
-    </>
-  ),
-  inbox: <>Inbox zerado. Tudo que a IA não tiver certeza aparece aqui.</>,
+const EMPTY: Record<Exclude<View, "today">, React.ReactNode> = {
+  inbox: <>Inbox zerado. Aqui chegam capturas de baixa confiança e tarefas ou lembretes sem data.</>,
   upcoming: <>Nada nos próximos 7 dias.</>,
   notes: (
     <>
@@ -46,12 +39,14 @@ export function App() {
   const [items, setItems] = useState<Item[]>([]);
   const [view, setView] = useState<View>("today");
   const [area, setArea] = useState<Area | null>(null);
+  const [revealedId, setRevealedId] = useState<string>();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(["done"]));
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  /** `undo`: a ação entrou no histórico, então o Ctrl+Z tem o que desfazer. */
+  const [toast, setToast] = useState<{ msg: string; undo: boolean } | null>(null);
   const [shortcut, setShortcut] = useState<ShortcutStatus | null>(null);
   const toastTimer = useRef<number>(undefined);
   const now = useNow();
@@ -80,7 +75,7 @@ export function App() {
     };
   }, [reload]);
 
-  const model = useMemo(() => buildView(view, items, now, area), [view, items, now, area]);
+  const model = useMemo(() => buildView(view, items, now, area, revealedId), [view, items, now, area, revealedId]);
   const nav = useMemo(() => navigable(model, collapsed), [model, collapsed]);
   const selected = nav.find((i) => i.id === selectedId) ?? nav[0] ?? null;
 
@@ -94,8 +89,8 @@ export function App() {
     };
   }, [items, now, area]);
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
+  const showToast = useCallback((msg: string, undo = true) => {
+    setToast({ msg, undo });
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
@@ -110,29 +105,54 @@ export function App() {
     [nav, selected],
   );
 
+  /** Roda uma gravação; em falha avisa sem fingir sucesso e devolve `null`. */
+  const persist = useCallback(
+    async <T,>(p: Promise<T>): Promise<T | null> => {
+      try {
+        const result = await p;
+        void reload().catch((error) => console.warn("Falha ao recarregar itens", error));
+        return result;
+      } catch (e) {
+        if (e instanceof actions.ItemGoneError) {
+          setSelectedId(null);
+          setEditingId(null);
+          reload();
+          showToast(e.message, false);
+        } else {
+          showToast("Não foi possível salvar. Tente de novo.", false);
+        }
+        return null;
+      }
+    },
+    [reload, showToast],
+  );
+
   /** Depois de uma ação que tira o item da lista, a seleção vai pro vizinho. */
   const act = useCallback(
     async (fn: (i: Item) => Promise<string>) => {
       if (!selected) return;
       const idx = nav.indexOf(selected);
       const neighbor = nav[idx + 1] ?? nav[idx - 1];
-      const label = await fn(selected);
+      const label = await persist(fn(selected));
+      if (label === null) return;
       if (neighbor) setSelectedId(neighbor.id);
       showToast(label);
     },
-    [selected, nav, showToast],
+    [selected, nav, persist, showToast],
   );
 
   const goTo = useCallback((v: View) => {
     setView(v);
+    setRevealedId(undefined);
     setSelectedId(null);
     setEditingId(null);
   }, []);
 
   const doUndo = useCallback(async () => {
-    const label = await actions.undo();
-    showToast(label ? `Desfeito: ${label.toLowerCase()}` : "Nada pra desfazer");
-  }, [showToast]);
+    const label = await persist(actions.undo().then((l) => ({ l })));
+    if (label === null) return;
+    showToast(label.l ? `Desfeito: ${label.l.toLowerCase()}` : "Nada pra desfazer", false);
+  }, [persist, showToast]);
 
   const capture = useCallback(() => invoke("show_capture"), []);
 
@@ -153,9 +173,11 @@ export function App() {
       d: guard(() => act(actions.deferToTomorrow)),
       t: guard(() => act(actions.bringToToday)),
       e: guard(() => selected && setEditingId(selected.id)),
-      Enter: guard(() =>
-        view === "inbox" ? act(actions.acceptSuggestion) : selected && setEditingId(selected.id),
-      ),
+      // Enter no CTA do vazio é do botão; nos demais focos (ex.: barra lateral) age no item.
+      Enter: (e) => {
+        if (e.target instanceof HTMLElement && e.target.classList.contains("empty-action")) return;
+        guard(() => (view === "inbox" ? act(actions.acceptSuggestion) : selected && setEditingId(selected.id)))(e);
+      },
       Backspace: guard(() => view === "inbox" && act(actions.discard)),
       Delete: guard(() => act(actions.discard)),
       "g h": guard(() => goTo("today")),
@@ -203,10 +225,10 @@ export function App() {
     selected: selected?.id === item.id,
     editing: editingId === item.id,
     onSelect: () => setSelectedId(item.id),
-    onToggle: () => actions.toggleDone(item).then(showToast),
+    onToggle: () => persist(actions.toggleDone(item)).then((label) => label !== null && showToast(label)),
     onRename: (title: string) => {
       setEditingId(null);
-      actions.rename(item, title).then(showToast);
+      persist(actions.rename(item, title)).then((label) => label !== null && showToast(label));
     },
     onCancelEdit: () => setEditingId(null),
   });
@@ -221,7 +243,10 @@ export function App() {
         counts={counts}
         shortcut={shortcutKeys}
         onView={goTo}
-        onArea={setArea}
+        onArea={(nextArea) => {
+          if (nextArea !== area) setRevealedId(undefined);
+          setArea(nextArea);
+        }}
         onCapture={capture}
         onSettings={() => setSettingsOpen(true)}
       />
@@ -248,7 +273,8 @@ export function App() {
           {area && <span className="chip">{area}</span>}
           <span className="clock mono">{toHHMM(now)}</span>
         </header>
-        <div className="content" role="listbox" aria-label={TITLES[view]}>
+        {/* Vazio não é lista: sem listbox, o CTA não fica dentro de um papel que só aceita opções. */}
+        <div className="content" role={empty ? undefined : "listbox"} aria-label={empty ? undefined : TITLES[view]}>
           {model.focus && (
             <FocusCard
               focus={model.focus}
@@ -260,7 +286,10 @@ export function App() {
           {model.sections.map((s) => {
             if (!s.items.length) return null;
             const isCollapsed = s.collapsible && collapsed.has(s.id);
-            const title = view === "upcoming" ? formatDayLong(s.id) : s.title;
+            const year = s.id.slice(0, 4);
+            const title = view === "upcoming"
+              ? formatDayLong(s.id) + (s.revealed && year !== today.slice(0, 4) ? ` de ${year}` : "")
+              : s.title;
             return (
               <section key={s.id}>
                 {title &&
@@ -281,13 +310,31 @@ export function App() {
                   ) : (
                     <div className="section-title">
                       {title} <span className="n">{s.items.length}</span>
+                      {s.revealed && <span className="search-reveal">Aberto pela busca · além de 7 dias</span>}
                     </div>
                   ))}
                 {!isCollapsed && s.items.map((item) => <ItemRow key={item.id} {...rowProps(item)} />)}
               </section>
             );
           })}
-          {empty && <div className="empty">{EMPTY[view]}</div>}
+          {empty && (
+            <div className="empty">
+              {view === "today" ? (
+                <>
+                  Nada pra hoje.
+                  <button className="btn empty-action" onClick={capture}>
+                    Capturar
+                    <span className="keys">
+                      <kbd>N</kbd>
+                      <kbd>N</kbd>
+                    </span>
+                  </button>
+                </>
+              ) : (
+                EMPTY[view]
+              )}
+            </div>
+          )}
         </div>
       </main>
 
@@ -297,8 +344,9 @@ export function App() {
           items={items.filter((i) => i.status === "open")}
           onClose={() => setPaletteOpen(false)}
           onPickItem={(i) => {
-            const target: View = i.inInbox ? "inbox" : i.type === "note" ? "notes" : i.date && i.date > today ? "upcoming" : "today";
-            setView(target);
+            const target = pickTarget(i, today);
+            setView(target.view);
+            setRevealedId(target.revealedId);
             setArea(null);
             setSelectedId(i.id);
           }}
@@ -307,10 +355,12 @@ export function App() {
       {settingsOpen && <Settings status={shortcut} onClose={() => setSettingsOpen(false)} />}
       {toast && (
         <div className="toast" role="status">
-          {toast}
-          <span className="undo">
-            <kbd>Ctrl</kbd> <kbd>Z</kbd> desfaz
-          </span>
+          {toast.msg}
+          {toast.undo && (
+            <span className="undo">
+              <kbd>Ctrl</kbd> <kbd>Z</kbd> desfaz
+            </span>
+          )}
         </div>
       )}
     </div>
