@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
+import { validateApiUrl } from "@lapso/core";
 import { getSetting, setSetting } from "../lib/db";
 import { processQueue } from "../lib/ai";
 
@@ -29,6 +30,7 @@ function toAccelerator(e: React.KeyboardEvent): string | null {
 
 export function Settings({ status, onClose }: { status: ShortcutStatus | null; onClose: () => void }) {
   const [url, setUrl] = useState("");
+  const [urlError, setUrlError] = useState<string | null>(null);
   const [token, setToken] = useState("");
   const [autostart, setAutostart] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -58,7 +60,12 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
   };
 
   const save = async () => {
-    await setSetting("api_url", url.trim());
+    const result = validateApiUrl(url);
+    if (!result.ok) {
+      setUrlError(result.error);
+      return;
+    }
+    await setSetting("api_url", result.value);
     await setSetting("api_token", token.trim());
     try {
       if (autostart) await enable();
@@ -99,7 +106,19 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
 
         <div className="field">
           <label htmlFor="api-url">Servidor do Lapso (IA)</label>
-          <input id="api-url" type="url" placeholder="http://127.0.0.1:8787" value={url} onChange={(e) => setUrl(e.target.value)} />
+          <input
+            id="api-url"
+            type="url"
+            placeholder="http://127.0.0.1:8787"
+            value={url}
+            aria-invalid={!!urlError}
+            aria-describedby={urlError ? "api-url-error" : undefined}
+            onChange={(e) => {
+              setUrl(e.target.value);
+              setUrlError(null);
+            }}
+          />
+          {urlError && <span className="error" id="api-url-error" role="alert">{urlError}</span>}
           <span className="help">Vazio: só o parser local, sem IA. O texto só sai do computador para este servidor.</span>
         </div>
 
