@@ -6,7 +6,7 @@ import { formatDayLong, toHHMM, toISODate, type Area, type Item } from "@lapso/c
 import * as actions from "../lib/actions";
 import { processQueue } from "../lib/ai";
 import { loadItems, onChanged } from "../lib/db";
-import { buildView, inboxCount, navigable, type View } from "../lib/views";
+import { buildView, inboxCount, navigable, pickTarget, type View } from "../lib/views";
 import { FocusCard } from "./FocusCard";
 import { ItemRow } from "./ItemRow";
 import { Palette, viewActions, type PaletteAction } from "./Palette";
@@ -46,6 +46,7 @@ export function App() {
   const [items, setItems] = useState<Item[]>([]);
   const [view, setView] = useState<View>("today");
   const [area, setArea] = useState<Area | null>(null);
+  const [revealedId, setRevealedId] = useState<string>();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(["done"]));
@@ -80,7 +81,7 @@ export function App() {
     };
   }, [reload]);
 
-  const model = useMemo(() => buildView(view, items, now, area), [view, items, now, area]);
+  const model = useMemo(() => buildView(view, items, now, area, revealedId), [view, items, now, area, revealedId]);
   const nav = useMemo(() => navigable(model, collapsed), [model, collapsed]);
   const selected = nav.find((i) => i.id === selectedId) ?? nav[0] ?? null;
 
@@ -125,6 +126,7 @@ export function App() {
 
   const goTo = useCallback((v: View) => {
     setView(v);
+    setRevealedId(undefined);
     setSelectedId(null);
     setEditingId(null);
   }, []);
@@ -221,7 +223,10 @@ export function App() {
         counts={counts}
         shortcut={shortcutKeys}
         onView={goTo}
-        onArea={setArea}
+        onArea={(nextArea) => {
+          if (nextArea !== area) setRevealedId(undefined);
+          setArea(nextArea);
+        }}
         onCapture={capture}
         onSettings={() => setSettingsOpen(true)}
       />
@@ -281,6 +286,7 @@ export function App() {
                   ) : (
                     <div className="section-title">
                       {title} <span className="n">{s.items.length}</span>
+                      {s.revealed && <span className="n">Aberto pela busca</span>}
                     </div>
                   ))}
                 {!isCollapsed && s.items.map((item) => <ItemRow key={item.id} {...rowProps(item)} />)}
@@ -297,8 +303,9 @@ export function App() {
           items={items.filter((i) => i.status === "open")}
           onClose={() => setPaletteOpen(false)}
           onPickItem={(i) => {
-            const target: View = i.inInbox ? "inbox" : i.type === "note" ? "notes" : i.date && i.date > today ? "upcoming" : "today";
-            setView(target);
+            const target = pickTarget(i, today);
+            setView(target.view);
+            setRevealedId(target.revealedId);
             setArea(null);
             setSelectedId(i.id);
           }}
