@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { validateApiUrl } from "@lapso/core";
 import { getSetting, setSetting } from "../lib/db";
 import { processQueue } from "../lib/ai";
+import { useDialogFocus } from "./useDialogFocus";
 
 export interface ShortcutStatus {
   accelerator: string;
@@ -29,6 +30,9 @@ function toAccelerator(e: React.KeyboardEvent): string | null {
 }
 
 export function Settings({ status, onClose }: { status: ShortcutStatus | null; onClose: () => void }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialogRef);
+
   const [url, setUrl] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
   const [token, setToken] = useState("");
@@ -44,6 +48,7 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
   }, []);
 
   const record = async (e: React.KeyboardEvent) => {
+    if (e.key === "Tab") return;
     e.preventDefault();
     e.stopPropagation();
     if (e.key === "Escape") return setRecording(false);
@@ -78,10 +83,19 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
   };
 
   return (
-    <div className="overlay" onMouseDown={onClose}>
+    <div
+      className="overlay"
+      onMouseDown={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+    >
       <div
         className="dialog"
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
+        aria-modal="true"
         aria-label="Configurações"
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
