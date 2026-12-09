@@ -415,6 +415,16 @@ button.section-title:hover {
   color: var(--muted);
 }
 
+.search-reveal {
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 11px;
+  margin-inline-start: 6px;
+  padding: 2px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+}
+
 .section-title .n {
   font-family: var(--mono);
 }

@@ -265,7 +265,10 @@ export function App() {
           {model.sections.map((s) => {
             if (!s.items.length) return null;
             const isCollapsed = s.collapsible && collapsed.has(s.id);
-            const title = view === "upcoming" ? formatDayLong(s.id) : s.title;
+            const year = s.id.slice(0, 4);
+            const title = view === "upcoming"
+              ? formatDayLong(s.id) + (s.revealed && year !== today.slice(0, 4) ? ` de ${year}` : "")
+              : s.title;
             return (
               <section key={s.id}>
                 {title &&
@@ -286,7 +289,7 @@ export function App() {
                   ) : (
                     <div className="section-title">
                       {title} <span className="n">{s.items.length}</span>
-                      {s.revealed && <span className="n">Aberto pela busca</span>}
+                      {s.revealed && <span className="search-reveal">Aberto pela busca · além de 7 dias</span>}
                     </div>
                   ))}
                 {!isCollapsed && s.items.map((item) => <ItemRow key={item.id} {...rowProps(item)} />)}

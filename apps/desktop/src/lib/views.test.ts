@@ -35,13 +35,13 @@ describe("buildView", () => {
   const later = item("later", 9);
   const items = [eighth, later, seventh, sameDay];
 
-  it("includes day 7 and leaves later days out by default", () => {
+  it("inclui o dia 7 e mantém os dias posteriores fora da navegação normal", () => {
     expect(buildView("upcoming", items, now, null).sections).toEqual([
       { id: day(7), title: day(7), items: [seventh] },
     ]);
   });
 
-  it("opens a day 8 palette result in Próximos and keeps it selectable until normal navigation resumes", () => {
+  it("abre o resultado do dia 8 em Próximos e o mantém selecionável até voltar à navegação normal", () => {
     const target = pickTarget(eighth, day(0));
     expect(target).toEqual({ view: "upcoming", revealedId: eighth.id });
 
@@ -58,11 +58,11 @@ describe("buildView", () => {
     expect(navigable(normal, new Set())).toEqual([seventh]);
   });
 
-  it("does not add or mark a section when the chosen item is within the week", () => {
+  it("não adiciona nem sinaliza uma seção para o item dentro da semana", () => {
     expect(buildView("upcoming", items, now, null, seventh.id)).toEqual(buildView("upcoming", items, now, null));
   });
 
-  it("ignores the reveal in Hoje, Inbox and Notas", () => {
+  it("ignora o destaque em Hoje, Inbox e Notas", () => {
     const inbox = item("inbox", 8, { inInbox: true });
     const note = item("note", 8, { type: "note" });
     const all = [...items, inbox, note];
@@ -74,7 +74,7 @@ describe("buildView", () => {
     expect(buildView("notes", all, now, null, eighth.id).sections.flatMap((section) => section.items)).toEqual([note]);
   });
 
-  it("only reveals eligible items in the current area", () => {
+  it("mostra apenas itens elegíveis da área atual", () => {
     const inbox = item("inbox", 8, { inInbox: true });
     const note = item("note", 8, { type: "note" });
     const done = item("done", 8, { status: "done" });
@@ -87,7 +87,7 @@ describe("buildView", () => {
 });
 
 describe("pickTarget", () => {
-  it("opens a day 3 palette result in Próximos without marking its section", () => {
+  it("abre um resultado do dia 3 em Próximos sem destacar a seção", () => {
     const third = item("third", 3);
     const target = pickTarget(third, day(0));
     expect(target).toEqual({ view: "upcoming", revealedId: third.id });
@@ -97,17 +97,17 @@ describe("pickTarget", () => {
     expect(navigable(model, new Set())).toEqual([third]);
   });
 
-  it("routes a future Inbox note to Inbox without revealing it", () => {
+  it("mantém uma nota futura do Inbox no Inbox", () => {
     const inbox = item("inbox", 8, { inInbox: true, type: "note" });
     expect(pickTarget(inbox, day(0))).toEqual({ view: "inbox" });
   });
 
-  it("routes a future note to Notas without revealing it", () => {
+  it("abre uma nota futura em Notas", () => {
     const note = item("note", 8, { type: "note" });
     expect(pickTarget(note, day(0))).toEqual({ view: "notes" });
   });
 
-  it("routes an item dated today to Hoje without revealing it", () => {
+  it("abre um item de hoje em Hoje", () => {
     expect(pickTarget(item("today", 0), day(0))).toEqual({ view: "today" });
   });
 });
