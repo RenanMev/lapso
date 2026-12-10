@@ -43,11 +43,15 @@ describe("parseAiItems", () => {
       { type: "task", title: "Pagar", date: "2026-12-11", time: null, durationMin: null, area: null, confidence: 0.5 },
     ]);
   });
-  it("ignora item inválido e aceita número como texto", () => {
-    const out = parseAiItems('{"items":[{"type":"xx","title":"a"},{"type":"event","title":"b","durationMin":"60","confidence":"0.9"}]}');
-    expect(out).toHaveLength(1);
+  it("aceita número como texto", () => {
+    const out = parseAiItems('{"items":[{"type":"event","title":"b","durationMin":"60","confidence":"0.9"}]}');
     expect(out[0]).toMatchObject({ durationMin: 60, confidence: 0.9 });
   });
+
+  it.each(['{"type":"xx","title":"a"}', '{"type":"task","title":"  "}'])(
+    "recusa a resposta inteira se um dos itens é inválido: %s",
+    (invalid) => expect(() => parseAiItems(`{"items":[${item},${invalid}]}`)).toThrow("unparsed"),
+  );
   it.each(["", "não sei", "{quebrado}", '{"outra":1}', '{"items":[{"type":"xx","title":"a"}]}'])("recusa %j", (t) =>
     expect(() => parseAiItems(t)).toThrow("unparsed"),
   );
