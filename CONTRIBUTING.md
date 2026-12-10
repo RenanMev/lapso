@@ -12,6 +12,8 @@ As issues são públicas. Não cole capturas pessoais, chaves nem tokens.
 
 ## Com código
 
+Quem desenvolve com um assistente de código encontra as orientações do projeto, a configuração do Context7 e a convenção de skills no [AGENTS.md](AGENTS.md).
+
 ### Por onde começar
 
 - [#15](https://github.com/RenanMev/lapso/issues/15): reconhecer melhor tarefa e evento. Só TypeScript e testes, não precisa abrir o app.
