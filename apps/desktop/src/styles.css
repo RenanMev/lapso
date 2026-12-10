@@ -876,6 +876,12 @@ body.capture-body {
   display: flex;
 }
 
+@media (max-width: 860px) {
+  .r .hint > span:nth-child(4) {
+    display: none;
+  }
+}
+
 .mark {
   width: 18px;
   height: 24px;
@@ -1119,6 +1125,116 @@ body.capture-body {
 .plan .btn {
   margin-top: 20px;
   padding: 10px 18px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Modo foco                                                          */
+
+.focus {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(700px 420px at 50% 40%, rgba(255, 255, 255, 0.05), transparent 70%);
+}
+
+.focus > .ghost {
+  align-self: flex-start;
+  margin: 0 11px;
+}
+
+.focus main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: 12px 24px;
+}
+
+.focus-clock {
+  position: relative;
+  flex: none;
+  width: clamp(170px, 38vh, 260px);
+  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.focus-clock svg {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 4;
+  transform: rotate(-90deg);
+}
+
+.focus-clock circle + circle {
+  stroke: var(--text);
+}
+
+.focus-clock .mono {
+  font-size: clamp(38px, 7.6vh, 52px);
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+  color: var(--text);
+}
+
+.focus h1 {
+  max-width: 24ch;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.focus-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.focus-actions .btn {
+  padding: 10px 16px;
+  border-radius: 9px;
+}
+
+.focus-actions .btn:not(.primary) {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.focus-actions .btn:not(.primary):hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.focus-actions .k {
+  color: var(--muted);
+}
+
+.focus footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding: 14px 20px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.focus footer button:hover {
+  color: var(--text);
 }
 
 /* ------------------------------------------------------------------ */
