@@ -6,6 +6,6 @@ Refs #
 
 ## Conferido
 
-- [ ] `pnpm typecheck` e `pnpm test` passam
+- [ ] `pnpm typecheck`, `pnpm test` e `pnpm e2e` passam
 - [ ] Testei no app (ou não se aplica)
 - [ ] Se mudou o visual, incluí uma imagem com dados de exemplo
