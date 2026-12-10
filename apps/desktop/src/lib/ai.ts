@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import {
+  AI_PROVIDERS,
+  AUDIO_PROVIDERS,
   ClassifyError,
-  aiProvider,
   classifyWithAi,
   listAiModels,
   toLocalStamp,
@@ -13,9 +14,10 @@ import { applyAiResult, getSetting, markCapture, notifyChanged, pendingCaptures 
 
 export type AiConfig = AiTarget & { key?: string };
 
-export async function getAiSettings(): Promise<AiTarget> {
-  const [provider, model, baseUrl] = await Promise.all(["ai_provider", "ai_model", "ai_url"].map(getSetting));
-  return { provider: aiProvider(provider ?? "")?.id ?? "", model: model ?? "", baseUrl: baseUrl ?? "" };
+export async function getAiSettings(id: "ai" | "audio" = "ai"): Promise<AiTarget> {
+  const [provider, model, baseUrl] = await Promise.all(["provider", "model", "url"].map((k) => getSetting(`${id}_${k}`)));
+  const known = (id === "ai" ? AI_PROVIDERS : AUDIO_PROVIDERS).find((p) => p.id === provider);
+  return { provider: known?.id ?? "", model: model ?? "", baseUrl: baseUrl ?? "" };
 }
 
 export async function getAiConfig(): Promise<AiConfig | null> {
@@ -25,7 +27,7 @@ export async function getAiConfig(): Promise<AiConfig | null> {
 
 export class AiOffline extends Error {}
 
-const aiHttp =
+export const aiHttp =
   (key?: string): AiHttp =>
   async (req) => {
     try {

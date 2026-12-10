@@ -86,12 +86,15 @@ Você escolhe a IA. Em **Ajustes** (`Ctrl+,`), selecione uma, cole a sua chave, 
 
 Os modelos marcados como **Recomendado** bastam: são pequenos, rápidos e baratos, e a IA roda a cada captura.
 
+Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em texto: Groq, OpenAI, Mistral, OpenRouter, um servidor no seu computador ou outro compatível com a OpenAI. Vem desligada, e a gravação ainda não está pronta ([#22](https://github.com/RenanMev/lapso/issues/22)).
+
 ## Privacidade
 
 - **Seus itens ficam no seu computador**, num banco SQLite. Não há conta nem sincronização.
 - **Com a IA desligada, o texto não sai da máquina.** Esse é o padrão.
 - **Com a IA ligada, o que você escreve vai para a IA escolhida**, inclusive enquanto digita, para montar a prévia. Com o Ollama no seu computador, nada sai dele.
 - `Ctrl+Enter` salva sem esperar a IA, mas a prévia pode já ter sido enviada.
+- O Lapso ainda não usa o microfone. O botão **Testar** da transcrição de voz envia só um segundo de silêncio.
 - A chave da IA fica no cofre de senhas do sistema.
 
 ## Atalhos

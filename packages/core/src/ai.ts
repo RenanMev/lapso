@@ -56,7 +56,7 @@ export class AiHttpError extends Error {
   }
 }
 
-interface AiProvider {
+export interface AiProvider {
   id: string;
   label: string;
   baseUrl: string;
@@ -154,8 +154,6 @@ const BIG_MODEL =
 
 export const isBigModel = (model: string) => BIG_MODEL.test(model);
 
-export const aiProvider = (id: string) => AI_PROVIDERS.find((p) => p.id === id);
-
 export interface AiTarget {
   provider: string;
   baseUrl: string;
@@ -194,12 +192,17 @@ function json(text: string): unknown {
 
 const NOT_TEXT = /embed|tts|whisper|dall-e|image|imagen|veo|sora|moderation|audio|realtime|transcri|rerank|ocr|banana|lyria|guard|:batch$/i;
 
-export async function listAiModels(http: AiHttp, t: Omit<AiTarget, "model">): Promise<string[]> {
-  const res = await send(http, t, isAnthropic(t) ? "/models?limit=100" : "/models");
+export async function fetchModels(http: AiHttp, t: Omit<AiTarget, "model">, path: string): Promise<string[]> {
+  const res = await send(http, t, path);
   if (res.status !== 200) throw new AiHttpError(res.status);
   const { data } = json(res.body) as { data?: Array<{ id?: unknown }> };
   const ids = (data ?? []).map((m) => String(m.id ?? "").replace(/^models\//, ""));
-  return [...new Set(ids)].filter((id) => id && !NOT_TEXT.test(id)).sort();
+  return [...new Set(ids)].filter(Boolean).sort();
+}
+
+export async function listAiModels(http: AiHttp, t: Omit<AiTarget, "model">): Promise<string[]> {
+  const ids = await fetchModels(http, t, isAnthropic(t) ? "/models?limit=100" : "/models");
+  return ids.filter((id) => !NOT_TEXT.test(id));
 }
 
 const FORMAT = `

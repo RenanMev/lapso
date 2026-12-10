@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use reqwest::{redirect::Policy, Client, Url};
+use reqwest::{redirect::Policy, Client, RequestBuilder, Url};
 use serde::{Deserialize, Serialize};
 
 const SERVICE: &str = "app.lapso.desktop.ai";
@@ -18,11 +18,11 @@ pub struct AiRequest {
 
 #[derive(Serialize)]
 pub struct AiResponse {
-    status: u16,
-    body: String,
+    pub status: u16,
+    pub body: String,
 }
 
-fn origin_of(url: &str) -> Result<String, String> {
+pub fn origin_of(url: &str) -> Result<String, String> {
     let url = Url::parse(url).map_err(|_| "endereço inválido".to_string())?;
     match url.scheme() {
         "http" | "https" if url.has_host() => Ok(url.origin().ascii_serialization()),
@@ -64,24 +64,36 @@ pub async fn set_ai_key(url: String, key: String) -> Result<(), String> {
     Ok(())
 }
 
-fn client() -> &'static Client {
+pub fn client() -> &'static Client {
     static CLIENT: OnceLock<Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
         Client::builder().redirect(Policy::none()).timeout(Duration::from_secs(20)).build().expect("cliente HTTP")
     })
 }
 
-#[tauri::command]
-pub async fn ai_request(req: AiRequest) -> Result<AiResponse, String> {
-    origin_of(&req.url)?;
-    let key = match req.key.filter(|k| !k.is_empty()) {
+pub async fn send(r: RequestBuilder, url: &str, key: Option<String>, auth: &str) -> Result<AiResponse, String> {
+    let key = match key.filter(|k| !k.is_empty()) {
         Some(k) => Some(k),
-        None => load_key(&req.url).await.unwrap_or_else(|e| {
+        None => load_key(url).await.unwrap_or_else(|e| {
             eprintln!("cofre de chaves indisponível: {e}");
             None
         }),
     };
+    let r = match key {
+        Some(key) if auth == "x-api-key" => r.header("x-api-key", key),
+        Some(key) => r.bearer_auth(key),
+        None => r,
+    };
 
+    let res = r.send().await.map_err(|e| e.without_url().to_string())?;
+    let status = res.status().as_u16();
+    let body = res.text().await.map_err(|e| e.without_url().to_string())?;
+    Ok(AiResponse { status, body })
+}
+
+#[tauri::command]
+pub async fn ai_request(req: AiRequest) -> Result<AiResponse, String> {
+    origin_of(&req.url)?;
     let mut r = match req.body {
         Some(body) => client().post(&req.url).body(body),
         None => client().get(&req.url),
@@ -89,14 +101,7 @@ pub async fn ai_request(req: AiRequest) -> Result<AiResponse, String> {
     for (name, value) in &req.headers {
         r = r.header(name, value);
     }
-    if let Some(key) = key {
-        r = if req.auth == "x-api-key" { r.header("x-api-key", key) } else { r.bearer_auth(key) };
-    }
-
-    let res = r.send().await.map_err(|e| e.without_url().to_string())?;
-    let status = res.status().as_u16();
-    let body = res.text().await.map_err(|e| e.without_url().to_string())?;
-    Ok(AiResponse { status, body })
+    send(r, &req.url, req.key, &req.auth).await
 }
 
 #[cfg(test)]

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { processQueue } from "../lib/ai";
-import { AiSettings, type AiSettingsHandle } from "./AiSettings";
+import { AUDIO_AI, AiSettings, TEXT_AI, type AiSettingsHandle } from "./AiSettings";
 import { useDialogFocus } from "./useDialogFocus";
 
 export interface ShortcutStatus {
@@ -33,6 +33,7 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
   useDialogFocus(dialogRef);
 
   const ai = useRef<AiSettingsHandle>(null);
+  const audio = useRef<AiSettingsHandle>(null);
   const [autostart, setAutostart] = useState(false);
   const [recording, setRecording] = useState(false);
   const [shortcut, setShortcut] = useState(status?.accelerator ?? "");
@@ -60,7 +61,7 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
   };
 
   const save = async () => {
-    if (!(await ai.current?.save())) return;
+    if (!(await ai.current?.save()) || !(await audio.current?.save())) return;
     try {
       if (autostart) await enable();
       else await disable();
@@ -107,7 +108,10 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
           )}
         </div>
 
-        <AiSettings ref={ai} />
+        <AiSettings ref={ai} kind={TEXT_AI} />
+        <hr />
+        <AiSettings ref={audio} kind={AUDIO_AI} />
+        <hr />
 
         <label className="check-field">
           <input type="checkbox" checked={autostart} onChange={(e) => setAutostart(e.target.checked)} />
