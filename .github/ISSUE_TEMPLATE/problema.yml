@@ -1,0 +1,25 @@
+name: Problema
+description: Algo não funciona como deveria
+labels: [bug]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: O que aconteceu
+      description: Conte também o que você esperava. Não inclua dados pessoais, chaves nem tokens.
+    validations: { required: true }
+  - type: textarea
+    id: passos
+    attributes:
+      label: Como repetir
+      placeholder: |
+        1. Abrir...
+        2. Apertar...
+    validations: { required: true }
+  - type: input
+    id: sistema
+    attributes:
+      label: Sistema
+      description: No Linux, diga a distribuição e se usa X11 ou Wayland.
+      placeholder: Windows 11, ou Ubuntu 24.04 com Wayland
+    validations: { required: true }

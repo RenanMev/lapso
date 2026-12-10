@@ -1,0 +1,29 @@
+name: Frase entendida errado
+description: O Lapso confundiu o tipo, a data ou o título do que você escreveu
+labels: [bug]
+body:
+  - type: input
+    id: frase
+    attributes:
+      label: O que você escreveu
+      description: Troque nomes e dados pessoais.
+      placeholder: preparar apresentação amanhã
+    validations: { required: true }
+  - type: input
+    id: entendeu
+    attributes:
+      label: O que o Lapso entendeu
+      placeholder: evento, amanhã
+    validations: { required: true }
+  - type: input
+    id: esperado
+    attributes:
+      label: O que você esperava
+      placeholder: tarefa, amanhã
+    validations: { required: true }
+  - type: dropdown
+    id: ia
+    attributes:
+      label: A IA estava ligada?
+      options: ["Não", "Sim", "Não sei"]
+    validations: { required: true }

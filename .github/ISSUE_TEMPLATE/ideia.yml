@@ -1,0 +1,14 @@
+name: Ideia
+description: Sugerir algo novo ou uma melhoria
+labels: [enhancement]
+body:
+  - type: textarea
+    id: dificuldade
+    attributes:
+      label: O que está difícil hoje
+      description: Conte a situação em que isso atrapalha.
+    validations: { required: true }
+  - type: textarea
+    id: ideia
+    attributes:
+      label: Sua ideia
