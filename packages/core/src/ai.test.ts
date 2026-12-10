@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { classifyWithAi, listAiModels, parseAiItems, sanitize, type AiHttpRequest } from "./ai";
+import { AI_PROVIDERS, classifyWithAi, isBigModel, listAiModels, parseAiItems, sanitize, type AiHttpRequest } from "./ai";
 
 const req = { text: "oi", now: "2026-12-10T14:00" };
 const content = '{"items":[{"type":"note","title":"Oi","confidence":1}]}';
@@ -17,6 +17,19 @@ describe("sanitize", () => {
       { type: "event", title: "Reunião", date: null, time: null, durationMin: null, area: null, confidence: 1 },
     ]);
   });
+});
+
+describe("isBigModel", () => {
+  it("não reclama de nenhum recomendado", () => {
+    expect(AI_PROVIDERS.flatMap((p) => p.recommended).filter(isBigModel)).toEqual([]);
+  });
+  it.each(["gpt-6.2-sol", "gpt-5.5", "gpt-5.5-2026-04-23", "openai/gpt-6.1-terra", "claude-opus-5-5", "gemini-3.1-pro-preview", "openai/gpt-oss-120b", "grok-4.7", "grok-4.20-0309-reasoning", "gpt-4o", "moonshotai/kimi-k3"])(
+    "%s é grande",
+    (m) => expect(isBigModel(m)).toBe(true),
+  );
+  it.each(["gpt-5.4-nano", "gpt-4o-mini", "gemini-3.8-flash", "qwen/qwen3.8-27b", "llama3.2:3b", "gemma-4-31b-it"])("%s não é", (m) =>
+    expect(isBigModel(m)).toBe(false),
+  );
 });
 
 describe("parseAiItems", () => {

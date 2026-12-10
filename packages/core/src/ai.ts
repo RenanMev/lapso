@@ -62,14 +62,13 @@ interface AiProvider {
   baseUrl: string;
   kind: "cloud" | "local" | "custom";
   keyPage?: string;
+  recommended: readonly string[];
   models: readonly string[];
   publicModels?: boolean;
 }
 
 export const AI_PROVIDERS: readonly AiProvider[] = [
-  { id: "anthropic", label: "Claude (Anthropic)", kind: "cloud", baseUrl: "https://api.anthropic.com/v1", keyPage: "platform.claude.com/settings/keys", models: [
-    "claude-haiku-5-5",
-    "claude-haiku-4-5",
+  { id: "anthropic", label: "Claude (Anthropic)", kind: "cloud", baseUrl: "https://api.anthropic.com/v1", keyPage: "platform.claude.com/settings/keys", recommended: ["claude-haiku-5-5", "claude-haiku-4-5"], models: [
     "claude-sonnet-5-5",
     "claude-sonnet-5",
     "claude-sonnet-4-6",
@@ -82,10 +81,7 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     "claude-fable-5-1",
     "claude-fable-5",
   ] },
-  { id: "openai", label: "GPT (OpenAI)", kind: "cloud", baseUrl: "https://api.openai.com/v1", keyPage: "platform.openai.com/api-keys", models: [
-    "gpt-6-luna",
-    "gpt-5.6-luna",
-    "gpt-5.4-mini",
+  { id: "openai", label: "GPT (OpenAI)", kind: "cloud", baseUrl: "https://api.openai.com/v1", keyPage: "platform.openai.com/api-keys", recommended: ["gpt-6-luna", "gpt-5.6-luna", "gpt-5.4-mini"], models: [
     "gpt-6.1-terra",
     "gpt-5.6-terra",
     "gpt-6.2-sol",
@@ -98,9 +94,7 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     "gpt-6.2-astra",
     "gpt-6-astra",
   ] },
-  { id: "gemini", label: "Gemini (Google)", kind: "cloud", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", keyPage: "aistudio.google.com/apikey", models: [
-    "gemini-3.5-flash-lite",
-    "gemini-3.1-flash-lite",
+  { id: "gemini", label: "Gemini (Google)", kind: "cloud", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", keyPage: "aistudio.google.com/apikey", recommended: ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"], models: [
     "gemini-3.8-flash",
     "gemini-3.6-flash",
     "gemini-3-flash-preview",
@@ -109,39 +103,27 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     "gemma-4-26b-a4b-it",
     "gemma-4-31b-it",
   ] },
-  { id: "groq", label: "Groq", kind: "cloud", baseUrl: "https://api.groq.com/openai/v1", keyPage: "console.groq.com/keys", models: [
-    "openai/gpt-oss-20b",
+  { id: "groq", label: "Groq", kind: "cloud", baseUrl: "https://api.groq.com/openai/v1", keyPage: "console.groq.com/keys", recommended: ["openai/gpt-oss-20b"], models: [
     "qwen/qwen3.8-27b",
     "openai/gpt-oss-120b",
     "minimaxai/minimax-m2.7",
     "meta-models/muse-spark-open",
   ] },
-  { id: "mistral", label: "Mistral", kind: "cloud", baseUrl: "https://api.mistral.ai/v1", keyPage: "console.mistral.ai/api-keys", models: [
-    "mistral-small-latest",
+  { id: "mistral", label: "Mistral", kind: "cloud", baseUrl: "https://api.mistral.ai/v1", keyPage: "console.mistral.ai/api-keys", recommended: ["mistral-small-latest", "ministral-8b-latest", "ministral-14b-latest"], models: [
     "ministral-3b-latest",
-    "ministral-8b-latest",
-    "ministral-14b-latest",
     "mistral-medium-latest",
     "mistral-large-latest",
   ] },
-  { id: "deepseek", label: "DeepSeek", kind: "cloud", baseUrl: "https://api.deepseek.com/v1", keyPage: "platform.deepseek.com/api_keys", models: [
-    "deepseek-flash",
+  { id: "deepseek", label: "DeepSeek", kind: "cloud", baseUrl: "https://api.deepseek.com/v1", keyPage: "platform.deepseek.com/api_keys", recommended: ["deepseek-flash"], models: [
     "deepseek-v4-pro",
   ] },
-  { id: "xai", label: "Grok (xAI)", kind: "cloud", baseUrl: "https://api.x.ai/v1", keyPage: "console.x.ai", models: [
-    "grok-4.3",
-    "grok-4.20-0309-non-reasoning",
+  { id: "xai", label: "Grok (xAI)", kind: "cloud", baseUrl: "https://api.x.ai/v1", keyPage: "console.x.ai", recommended: ["grok-4.3", "grok-4.20-0309-non-reasoning"], models: [
     "grok-4.20-0309-reasoning",
     "grok-4.5",
     "grok-4.6",
     "grok-4.7",
   ] },
-  { id: "openrouter", label: "OpenRouter", kind: "cloud", baseUrl: "https://openrouter.ai/api/v1", keyPage: "openrouter.ai/keys", models: [
-    "openai/gpt-6-luna",
-    "google/gemini-3.5-flash-lite",
-    "anthropic/claude-haiku-5.5",
-    "deepseek/deepseek-v4.1-flash-1017",
-    "qwen/qwen3.8-flash",
+  { id: "openrouter", label: "OpenRouter", kind: "cloud", baseUrl: "https://openrouter.ai/api/v1", keyPage: "openrouter.ai/keys", recommended: ["openai/gpt-6-luna", "google/gemini-3.5-flash-lite", "anthropic/claude-haiku-5.5", "deepseek/deepseek-v4.1-flash-1017", "qwen/qwen3.8-flash"], models: [
     "qwen/qwen4-35b-a3b",
     "mistralai/mistral-small-2603",
     "x-ai/grok-4.3",
@@ -163,9 +145,14 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
     "google/gemini-4-argon",
     "anthropic/claude-opus-5.5",
   ], publicModels: true },
-  { id: "ollama", label: "Ollama (no seu computador)", kind: "local", baseUrl: "http://localhost:11434/v1", models: [] },
-  { id: "custom", label: "Outra compatível com a OpenAI", kind: "custom", baseUrl: "", models: [] },
+  { id: "ollama", label: "Ollama (no seu computador)", kind: "local", baseUrl: "http://localhost:11434/v1", recommended: [], models: [] },
+  { id: "custom", label: "Outra compatível com a OpenAI", kind: "custom", baseUrl: "", recommended: [], models: [] },
 ];
+
+const BIG_MODEL =
+  /sonnet|opus|fable|mythos|terra|astra|argon|carbon|neon|cyber|wonder|kimi-k3|medium|large|ultra|codex|\b(sol|pro|max|o[13]|\d{3,}b)\b|\d-reasoning|(^|\/)gpt-[\d.]+o?(-20\d\d|-chat|$)|grok-4\.[5-9]/i;
+
+export const isBigModel = (model: string) => BIG_MODEL.test(model);
 
 export const aiProvider = (id: string) => AI_PROVIDERS.find((p) => p.id === id);
 

@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { AI_PROVIDERS, AiHttpError, ClassifyError, aiProvider, validateApiUrl } from "@lapso/core";
+import { AI_PROVIDERS, AiHttpError, ClassifyError, aiProvider, isBigModel, validateApiUrl } from "@lapso/core";
 import { AiOffline, classifyRemote, getAiSettings, listModels, type AiConfig } from "../lib/ai";
 import { setSetting } from "../lib/db";
 import { AiLogo } from "./AiLogo";
@@ -90,7 +90,7 @@ export function AiSettings({ ref }: { ref: Ref<AiSettingsHandle> }) {
     if (q !== query.current) return;
     setModels(list);
     if (list.length && !picked.current) {
-      setModel((m) => (list.includes(m) ? m : (d.models.find((x) => list.includes(x)) ?? list[0]!)));
+      setModel((m) => (list.includes(m) ? m : (d.recommended.find((x) => list.includes(x)) ?? list.find((x) => !isBigModel(x)) ?? list[0]!)));
     }
   };
 
@@ -102,7 +102,7 @@ export function AiSettings({ ref }: { ref: Ref<AiSettingsHandle> }) {
   useEffect(() => {
     getAiSettings().then((s) => {
       setProvider(s.provider);
-      setModel(s.model || aiProvider(s.provider)?.models[0] || "");
+      setModel(s.model || aiProvider(s.provider)?.recommended[0] || "");
       picked.current = !!s.model;
       setCustomUrl(s.baseUrl);
       refresh(s.provider, s.baseUrl, "");
@@ -117,7 +117,7 @@ export function AiSettings({ ref }: { ref: Ref<AiSettingsHandle> }) {
   const choose = (id: string) => {
     const url = aiProvider(id)?.baseUrl ?? "";
     setProvider(id);
-    setModel(aiProvider(id)?.models[0] ?? "");
+    setModel(aiProvider(id)?.recommended[0] ?? "");
     picked.current = false;
     setKey("");
     setHasKey(false);
@@ -193,7 +193,17 @@ export function AiSettings({ ref }: { ref: Ref<AiSettingsHandle> }) {
     },
   }));
 
-  const suggested = (def?.models ?? []).filter((m) => !models.length || models.includes(m));
+  const chooseModel = (m: string) => {
+    picked.current = true;
+    setModel(m);
+    changed("model");
+  };
+
+  const available = (list: readonly string[] = []) => list.filter((m) => !models.length || models.includes(m));
+  const recommended = available(def?.recommended);
+  const others = new Set([...available(def?.models), ...models].filter((m) => !recommended.includes(m)));
+
+  const big = isBigModel(model);
 
   const errorProps = (field: Field) => ({
     "aria-invalid": !!errors[field],
@@ -292,23 +302,36 @@ export function AiSettings({ ref }: { ref: Ref<AiSettingsHandle> }) {
             labelId="ai-model-label"
             value={model}
             groups={[
-              { heading: "Sugeridos", options: asOptions(suggested) },
-              { heading: suggested.length ? "Todos" : undefined, options: asOptions(models.filter((m) => !suggested.includes(m))) },
+              { options: asOptions(recommended).map((o) => ({ ...o, recommended: true })) },
+              { heading: recommended.length ? "Outros" : undefined, options: asOptions([...others]) },
             ]}
             icon={(m) => <AiLogo provider={provider} model={m} />}
             placeholder="Escolha o modelo"
             empty={def.kind === "local" ? "Nenhum modelo. O Ollama está aberto?" : "Nenhum modelo encontrado"}
             allowCustom
             invalid={!!errors.model}
-            describedBy={errors.model ? "ai-model-error" : undefined}
-            onChange={(m) => {
-              picked.current = true;
-              setModel(m);
-              changed("model");
-            }}
+            describedBy={errors.model ? "ai-model-error" : "ai-model-help"}
+            onChange={chooseModel}
           />
           {error("model")}
-          {!errors.model && <span className="help">Os menores são mais rápidos e baratos, e bastam para o Lapso.</span>}
+          {!errors.model && (
+            <span id="ai-model-help" className={big ? "help big-model" : "help"} role="status">
+              {big
+                ? "Não precisa de um modelo tão grande. Um menor já basta, é mais rápido e gasta menos."
+                : "Os menores são mais rápidos e baratos, e bastam para o Lapso."}
+              {big && recommended[0] && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    chooseModel(recommended[0]!);
+                    document.getElementById("ai-model")?.focus();
+                  }}
+                >
+                  Usar {recommended[0]}
+                </button>
+              )}
+            </span>
+          )}
         </div>
       )}
 

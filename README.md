@@ -78,7 +78,7 @@ Você escolhe a IA. Em **Ajustes** (`Ctrl+,`), selecione uma, cole a sua chave, 
 - **No seu computador:** [Ollama](https://ollama.com), sem chave e sem custo.
 - **Outras:** qualquer uma compatível com a OpenAI, como o LM Studio.
 
-Prefira um modelo pequeno e rápido, porque ele roda a cada captura.
+Os modelos marcados como **Recomendado** bastam: são pequenos, rápidos e baratos, e a IA roda a cada captura.
 
 ## Privacidade
 

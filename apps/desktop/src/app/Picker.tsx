@@ -5,6 +5,7 @@ import { Icon } from "./Icon";
 export interface PickerOption {
   value: string;
   label: string;
+  recommended?: boolean;
 }
 
 export interface PickerGroup {
@@ -30,6 +31,12 @@ const MAX_HEIGHT = 330;
 const GAP = 6;
 const TITLEBAR = 38;
 
+const Recommended = () => (
+  <span className="recommended">
+    <Icon name="star" /> Recomendado
+  </span>
+);
+
 export function Picker({ id, labelId, value, groups, icon, placeholder, empty, allowCustom, describedBy, invalid, onChange }: Props) {
   const popId = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -38,7 +45,8 @@ export function Picker({ id, labelId, value, groups, icon, placeholder, empty, a
   const [query, setQuery] = useState("");
 
   const options = groups.flatMap((g) => g.options);
-  const current = options.find((o) => o.value === value)?.label ?? value;
+  const selected = options.find((o) => o.value === value);
+  const current = selected?.label ?? value;
   const typed = query.trim();
 
   useEffect(() => {
@@ -81,6 +89,7 @@ export function Picker({ id, labelId, value, groups, icon, placeholder, empty, a
       >
         {icon(value)}
         <span className="ti">{current || placeholder}</span>
+        {selected?.recommended && <Recommended />}
         <Icon name="chevron" />
       </button>
       <div
@@ -113,6 +122,7 @@ export function Picker({ id, labelId, value, groups, icon, placeholder, empty, a
                       <Command.Item key={o.value} value={o.value || o.label} keywords={[o.label]} onSelect={() => pick(o.value)}>
                         {icon(o.value)}
                         <span className="ti">{o.label}</span>
+                        {o.recommended && <Recommended />}
                         {o.value === value && <Icon name="check" />}
                       </Command.Item>
                     ))}
