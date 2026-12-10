@@ -1,6 +1,7 @@
 /** Ações sobre itens. Toda ação guarda o estado anterior para o Ctrl+Z. */
 import { addDays, toISODate, type Item } from "@lapso/core";
 import { writeItem } from "./db";
+import type { DayPlan } from "./plan";
 
 interface Snapshot {
   label: string;
@@ -25,9 +26,16 @@ async function writeAll(items: Item[]): Promise<void> {
 async function mutate(label: string, items: Item[], change: (i: Item) => Partial<Item>): Promise<string> {
   const before = items.map((i) => ({ ...i }));
   const now = new Date().toISOString();
-  await writeAll(items.map((i) => ({ ...i, ...change(i), updatedAt: now })));
-  undoStack.push({ label, items: before });
-  if (undoStack.length > MAX_UNDO) undoStack.shift();
+  const written: Item[] = [];
+  try {
+    for (const i of before) {
+      await writeAll([{ ...i, ...change(i), updatedAt: now }]);
+      written.push(i);
+    }
+  } finally {
+    if (written.length) undoStack.push({ label, items: written });
+    if (undoStack.length > MAX_UNDO) undoStack.shift();
+  }
   return label;
 }
 
@@ -44,6 +52,12 @@ export const deferToTomorrow = (i: Item) =>
 
 export const bringToToday = (i: Item) =>
   mutate("Trazido pra hoje", [i], () => ({ date: today(), inInbox: false, userEdited: true }));
+
+export const startDay = (placed: DayPlan["placed"]) =>
+  mutate("Dia planejado", placed.map((p) => p.item), (i) => ({
+    date: today(),
+    time: placed.find((p) => p.item.id === i.id)!.time,
+  }));
 
 /** Aceitar a sugestão do Inbox. Tarefa sem data vira de hoje: nada fica sem data. */
 export const acceptSuggestion = (i: Item) =>

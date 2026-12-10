@@ -6,10 +6,12 @@ import { daysBetween, formatDayLong, fromISODate, toISODate, type Area, type Ite
 import * as actions from "../lib/actions";
 import { processQueue } from "../lib/ai";
 import { loadItems, onChanged } from "../lib/db";
+import type { DayPlan } from "../lib/plan";
 import { buildView, inboxCount, navigable, pickTarget, type View } from "../lib/views";
 import { Icon } from "./Icon";
 import { ItemRow } from "./ItemRow";
 import { Palette, viewActions, type PaletteAction } from "./Palette";
+import { Plan } from "./Plan";
 import { Settings, type ShortcutStatus } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
@@ -50,6 +52,7 @@ const EMPTY: Record<Exclude<View, "today">, React.ReactNode> = {
 export function App() {
   const [items, setItems] = useState<Item[]>([]);
   const [view, setView] = useState<View>("today");
+  const [planning, setPlanning] = useState(false);
   const [area, setArea] = useState<Area | null>(null);
   const [revealedId, setRevealedId] = useState<string>();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -88,7 +91,7 @@ export function App() {
   }, [reload]);
 
   const model = useMemo(() => buildView(view, items, now, area, revealedId), [view, items, now, area, revealedId]);
-  const nav = useMemo(() => navigable(model, collapsed), [model, collapsed]);
+  const nav = useMemo(() => (planning ? [] : navigable(model, collapsed)), [planning, model, collapsed]);
   const selected = nav.find((i) => i.id === selectedId) ?? nav[0] ?? null;
 
   const inbox = useMemo(() => inboxCount(area ? items.filter((i) => i.area === area) : items), [items, area]);
@@ -147,10 +150,25 @@ export function App() {
 
   const goTo = useCallback((v: View) => {
     setView(v);
+    setPlanning(false);
     setRevealedId(undefined);
     setSelectedId(null);
     setEditingId(null);
   }, []);
+
+  const openPlan = useCallback(() => {
+    goTo("today");
+    setPlanning(true);
+  }, [goTo]);
+
+  const startDay = async (plan: DayPlan) => {
+    if (plan.placed.length) {
+      const label = await persist(actions.startDay(plan.placed));
+      if (label === null) return;
+      showToast(label);
+    }
+    setPlanning(false);
+  };
 
   const doUndo = useCallback(async () => {
     const label = await persist(actions.undo().then((l) => ({ l })));
@@ -177,9 +195,9 @@ export function App() {
       d: guard(() => act(actions.deferToTomorrow)),
       t: guard(() => act(actions.bringToToday)),
       e: guard(() => selected && setEditingId(selected.id)),
-      // Enter no CTA do vazio é do botão; nos demais focos (ex.: barra lateral) age no item.
+      // Enter no CTA do vazio, no cabeçalho e em Planejar é do botão; nos demais focos (ex.: barra lateral) age no item.
       Enter: (e) => {
-        if (e.target instanceof HTMLElement && e.target.classList.contains("empty-action")) return;
+        if (e.target instanceof HTMLElement && e.target.closest(".empty-action, .mh, .plan")) return;
         guard(() => (view === "inbox" ? act(actions.acceptSuggestion) : selected && setEditingId(selected.id)))(e);
       },
       Backspace: guard(() => view === "inbox" && act(actions.discard)),
@@ -188,6 +206,8 @@ export function App() {
       "g i": guard(() => goTo("inbox")),
       "g p": guard(() => goTo("upcoming")),
       "g n": guard(() => goTo("notes")),
+      p: guard(openPlan),
+      Escape: guard(() => setPlanning(false)),
       // Dentro do app, N duas vezes abre a captura.
       "n n": guard(capture),
       "$mod+z": guard(doUndo),
@@ -198,11 +218,12 @@ export function App() {
         setPaletteOpen((o) => !o);
       },
     });
-  }, [modal, move, act, selected, view, goTo, capture, doUndo]);
+  }, [modal, move, act, selected, view, goTo, openPlan, capture, doUndo]);
 
   const paletteActions: PaletteAction[] = [
     { id: "capture", label: "Capturar", icon: "plus", keys: "N N", group: "Geral", run: capture },
     { id: "undo", label: "Desfazer", icon: "undo", keys: "Ctrl Z", group: "Geral", run: doUndo },
+    { id: "plan", label: "Planejar o dia", icon: "cal", keys: "P", group: "Geral", run: openPlan },
     ...viewActions(goTo),
     ...(selected
       ? ([
@@ -256,6 +277,7 @@ export function App() {
           onView={goTo}
           onArea={(nextArea) => {
             if (nextArea !== area) setRevealedId(undefined);
+            setPlanning(false);
             setArea(nextArea);
           }}
           onPalette={openPalette}
@@ -278,70 +300,81 @@ export function App() {
               )}
             </div>
           )}
-          <header className="mh">
-            <h1>{TITLES[view]}</h1>
-            <span className="sub">{[subtitle, area].filter(Boolean).join(" · ")}</span>
-          </header>
-          {/* Vazio não é lista: sem listbox, o CTA não fica dentro de um papel que só aceita opções. */}
-          <div className="list" role={empty ? undefined : "listbox"} aria-label={empty ? undefined : TITLES[view]}>
-            {model.focus && (
-              <section>
-                <div className="gl">{model.focus.kind === "current" ? "Agora" : "Próximo"}</div>
-                <ItemRow {...rowProps(model.focus.item)} focus={model.focus} />
-              </section>
-            )}
-            {model.sections.map((s) => {
-              if (!s.items.length) return null;
-              const isCollapsed = s.collapsible && collapsed.has(s.id);
-              const year = s.id.slice(0, 4);
-              const title = view === "upcoming"
-                ? s.revealed
-                  ? dayText(s.id) + (year !== today.slice(0, 4) ? ` ${year}` : "")
-                  : dayHeading(s.id, today)
-                : s.title;
-              return (
-                <section key={s.id}>
-                  {title &&
-                    (s.collapsible ? (
-                      <button
-                        className="gl click"
-                        onClick={() =>
-                          setCollapsed((c) => {
-                            const n = new Set(c);
-                            n.has(s.id) ? n.delete(s.id) : n.add(s.id);
-                            return n;
-                          })
-                        }
-                        aria-expanded={!isCollapsed}
-                      >
-                        {isCollapsed ? "▸" : "▾"} {s.items.length} {s.items.length === 1 ? "concluída" : "concluídas"}
-                      </button>
+          {planning ? (
+            <Plan items={items} now={now} today={today} onStart={startDay} onClose={() => setPlanning(false)} />
+          ) : (
+            <>
+              <header className="mh">
+                <h1>{TITLES[view]}</h1>
+                <span className="sub">{[subtitle, area].filter(Boolean).join(" · ")}</span>
+                {view === "today" && (
+                  <button className="ghost" onClick={openPlan}>
+                    Planejar o dia <span className="k">P</span>
+                  </button>
+                )}
+              </header>
+              {/* Vazio não é lista: sem listbox, o CTA não fica dentro de um papel que só aceita opções. */}
+              <div className="list" role={empty ? undefined : "listbox"} aria-label={empty ? undefined : TITLES[view]}>
+                {model.focus && (
+                  <section>
+                    <div className="gl">{model.focus.kind === "current" ? "Agora" : "Próximo"}</div>
+                    <ItemRow {...rowProps(model.focus.item)} focus={model.focus} />
+                  </section>
+                )}
+                {model.sections.map((s) => {
+                  if (!s.items.length) return null;
+                  const isCollapsed = s.collapsible && collapsed.has(s.id);
+                  const year = s.id.slice(0, 4);
+                  const title = view === "upcoming"
+                    ? s.revealed
+                      ? dayText(s.id) + (year !== today.slice(0, 4) ? ` ${year}` : "")
+                      : dayHeading(s.id, today)
+                    : s.title;
+                  return (
+                    <section key={s.id}>
+                      {title &&
+                        (s.collapsible ? (
+                          <button
+                            className="gl click"
+                            onClick={() =>
+                              setCollapsed((c) => {
+                                const n = new Set(c);
+                                n.has(s.id) ? n.delete(s.id) : n.add(s.id);
+                                return n;
+                              })
+                            }
+                            aria-expanded={!isCollapsed}
+                          >
+                            {isCollapsed ? "▸" : "▾"} {s.items.length} {s.items.length === 1 ? "concluída" : "concluídas"}
+                          </button>
+                        ) : (
+                          <div className="gl">
+                            {title}
+                            {s.revealed && <span className="search-reveal">Aberto pela busca · além de 7 dias</span>}
+                          </div>
+                        ))}
+                      {!isCollapsed && s.items.map((item) => <ItemRow key={item.id} {...rowProps(item)} />)}
+                    </section>
+                  );
+                })}
+                {empty && (
+                  <div className="empty">
+                    {view === "today" ? (
+                      <>
+                        Nada pra hoje.
+                        <button className="ghost empty-action" onClick={capture}>
+                          Capturar
+                          <span className="k">N N</span>
+                        </button>
+                      </>
                     ) : (
-                      <div className="gl">
-                        {title}
-                        {s.revealed && <span className="search-reveal">Aberto pela busca · além de 7 dias</span>}
-                      </div>
-                    ))}
-                  {!isCollapsed && s.items.map((item) => <ItemRow key={item.id} {...rowProps(item)} />)}
-                </section>
-              );
-            })}
-            {empty && (
-              <div className="empty">
-                {view === "today" ? (
-                  <>
-                    Nada pra hoje.
-                    <button className="ghost empty-action" onClick={capture}>
-                      Capturar
-                      <span className="k">N N</span>
-                    </button>
-                  </>
-                ) : (
-                  EMPTY[view]
+                      EMPTY[view]
+                    )}
+                  </div>
                 )}
               </div>
-            )}
-          </div>
+            </>
+          )}
           {paletteOpen && (
             <Palette
               actions={paletteActions}
@@ -350,6 +383,7 @@ export function App() {
               onPickItem={(i) => {
                 const target = pickTarget(i, today);
                 setView(target.view);
+                setPlanning(false);
                 setRevealedId(target.revealedId);
                 setArea(null);
                 setSelectedId(i.id);
