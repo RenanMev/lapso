@@ -89,10 +89,10 @@ const hasWord = (norm: string, word: string) =>
 // ---------------------------------------------------------------------------
 // Divisão de uma frase em vários itens
 
+const NOTE_PREFIX = /^\s*(?:nota|ideia|anotar|obs|insight|pensamento|anotacao)\s*[:\-]\s*/;
 const SPLIT_RE = new RegExp(
   [
-    "\\s*[\\n;]+\\s*",
-    "\\s*\\|\\s*",
+    "(?<explicit>\\s*[\\n;]+\\s*|\\s*\\|\\s*)",
     `\\s*,?\\s+e\\s+(?=(?:tambem\\s+)?(?:me\\s+)?(?:${VERB_RE})\\b)`,
     `\\s*,\\s*(?=(?:tambem\\s+)?(?:me\\s+)?(?:${VERB_RE})\\b)`,
   ].join("|"),
@@ -103,9 +103,12 @@ export function splitSegments(text: string): string[] {
   const norm = normalize(text);
   const parts: string[] = [];
   let last = 0;
+  let note = NOTE_PREFIX.test(norm);
   for (const m of norm.matchAll(SPLIT_RE)) {
+    if (note && !m.groups?.explicit) continue;
     parts.push(text.slice(last, m.index));
     last = m.index! + m[0].length;
+    note = NOTE_PREFIX.test(norm.slice(last));
   }
   parts.push(text.slice(last));
   return parts.map((p) => p.trim()).filter((p) => p.length > 0);
@@ -334,7 +337,7 @@ interface Classification {
 }
 
 function classify(norm: string, hasTime: boolean): Classification {
-  const note = /^\s*(nota|ideia|anotar|obs|insight|pensamento|anotacao)\s*[:\-]\s*/.exec(norm);
+  const note = NOTE_PREFIX.exec(norm);
   if (note) return { type: "note", confidence: 0.9, prefixLen: note[0].length };
 
   const reminder =

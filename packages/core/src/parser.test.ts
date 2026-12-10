@@ -95,6 +95,22 @@ describe("parse", () => {
     expect(one("nota: a senha do wifi fica na geladeira").type).toBe("note");
   });
 
+  it("mantém os verbos e a data dentro de uma nota explícita", () => {
+    expect(one("Ideia: planejar e finalizar o roteiro amanhã")).toMatchObject({
+      type: "note",
+      title: "Planejar e finalizar o roteiro",
+      date: "2026-12-09",
+    });
+  });
+
+  it.each([";", "\n", "|"])("separa uma nova tarefa da nota com %j", (separator) => {
+    const items = parse(`Nota: planejar, conferir e finalizar o roteiro${separator} comprar pão`, { now });
+    expect(items.map(({ type, title }) => ({ type, title }))).toEqual([
+      { type: "note", title: "Planejar, conferir e finalizar o roteiro" },
+      { type: "task", title: "Comprar pão" },
+    ]);
+  });
+
   it("lembrete com 'me lembra'", () => {
     expect(one("me lembra de tomar o remédio às 22h")).toMatchObject({
       type: "reminder", title: "Tomar o remédio", time: "22:00", area: "pessoal",
