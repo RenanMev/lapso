@@ -9,7 +9,7 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_sql::{DbInstances, DbPool, Migration, MigrationKind};
@@ -262,6 +262,12 @@ pub fn run() {
             }
 
             apply_shortcut(&handle, &settings.shortcut);
+
+            // Só cria as janelas (`create: false` no tauri.conf.json) com o atalho já registrado:
+            // criadas antes do setup, elas podiam ler o status do atalho ainda vazio.
+            for config in &handle.config().app.windows {
+                WebviewWindowBuilder::from_config(&handle, config)?.build()?;
+            }
 
             // Bandeja (Windows) / área de indicadores (Linux).
             let capture_i = MenuItem::with_id(app, "capture", "Capturar", true, None::<&str>)?;
