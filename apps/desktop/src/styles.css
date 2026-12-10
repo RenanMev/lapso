@@ -1157,6 +1157,10 @@ body.capture-body {
   color: var(--dim);
 }
 
+.field input.saved:not(:focus)::placeholder {
+  color: var(--text);
+}
+
 .field-inline {
   display: flex;
   gap: 6px;

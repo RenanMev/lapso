@@ -238,7 +238,7 @@ pub fn run() {
             set_shortcut,
             apply_ai_result,
             ai::ai_request,
-            ai::has_ai_key,
+            ai::ai_key_hint,
             ai::set_ai_key,
             audio::test_transcription
         ])

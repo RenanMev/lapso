@@ -100,7 +100,7 @@ export function AiSettings({ ref, kind }: { ref: Ref<AiSettingsHandle>; kind: Ki
   const [model, setModel] = useState("");
   const [customUrl, setCustomUrl] = useState("");
   const [key, setKey] = useState("");
-  const [hasKey, setHasKey] = useState(false);
+  const [keyHint, setKeyHint] = useState("");
   const [models, setModels] = useState<string[]>([]);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [test, setTest] = useState<TestState | null>(null);
@@ -121,13 +121,13 @@ export function AiSettings({ ref, kind }: { ref: Ref<AiSettingsHandle>; kind: Ki
     const d = providerOf(id);
     const baseUrl = baseOf(id, typedUrl);
     if (!d || !baseUrl) {
-      setHasKey(false);
+      setKeyHint("");
       setModels([]);
       return;
     }
-    const saved = await invoke<boolean>("has_ai_key", { url: baseUrl }).catch(() => false);
+    const saved = await invoke<string | null>("ai_key_hint", { url: baseUrl }).catch(() => null);
     if (q !== query.current) return;
-    setHasKey(saved);
+    setKeyHint(saved ?? "");
     if (d.kind === "cloud" && !d.publicModels && !saved && !typedKey.trim()) return setModels([]);
     let list: string[] = [];
     try {
@@ -169,7 +169,7 @@ export function AiSettings({ ref, kind }: { ref: Ref<AiSettingsHandle>; kind: Ki
     setModel(providerOf(id)?.recommended[0] ?? "");
     picked.current = false;
     setKey("");
-    setHasKey(false);
+    setKeyHint("");
     setModels([]);
     setErrors({});
     setTest(null);
@@ -177,7 +177,7 @@ export function AiSettings({ ref, kind }: { ref: Ref<AiSettingsHandle>; kind: Ki
     refresh(id, url, "");
   };
 
-  const read = (keySaved = hasKey): AiConfig | null => {
+  const read = (keySaved = !!keyHint): AiConfig | null => {
     if (!def) return null;
     const found: Partial<Record<Field, string>> = {};
     const url = validateApiUrl(customUrl);
@@ -225,9 +225,9 @@ export function AiSettings({ ref, kind }: { ref: Ref<AiSettingsHandle>; kind: Ki
         await setSetting(`${kind.id}_provider`, "");
         return true;
       }
-      const saved = await invoke<boolean>("has_ai_key", { url: baseOf(provider, customUrl) }).catch(() => hasKey);
-      setHasKey(saved);
-      const cfg = read(saved);
+      const saved = await invoke<string | null>("ai_key_hint", { url: baseOf(provider, customUrl) }).catch(() => keyHint);
+      setKeyHint(saved ?? "");
+      const cfg = read(!!saved);
       if (!cfg) return false;
       if (cfg.key) {
         try {
@@ -313,25 +313,31 @@ export function AiSettings({ ref, kind }: { ref: Ref<AiSettingsHandle>; kind: Ki
               id={id("key")}
               type="password"
               autoComplete="off"
-              placeholder={hasKey ? "Salva. Cole outra para trocar" : "Cole a chave aqui"}
+              className={keyHint && "saved"}
+              placeholder={keyHint || "Cole a chave aqui"}
               value={key}
               {...errorProps("key")}
+              aria-describedby={id(errors.key ? "key-error" : "key-help")}
               onChange={(e) => {
                 setKey(e.target.value);
                 changed("key");
               }}
               onBlur={onBlur}
             />
-            {hasKey && (
+            {keyHint && (
               <button className="btn" onClick={removeKey}>
                 Remover
               </button>
             )}
           </div>
           {error("key")}
-          {hasKey && kind.keyHelp && <span className="help">{kind.keyHelp}</span>}
-          {def.keyPage && !hasKey && (
-            <span className="help">
+          {keyHint && (
+            <span className="help" id={id("key-help")}>
+              Para trocar, cole outra. {kind.keyHelp}
+            </span>
+          )}
+          {def.keyPage && !keyHint && (
+            <span className="help" id={id("key-help")}>
               Crie a sua em <span className="selectable">{def.keyPage}</span>. Ela fica no cofre de senhas do sistema.
             </span>
           )}

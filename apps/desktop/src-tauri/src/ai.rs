@@ -49,9 +49,14 @@ async fn load_key(url: &str) -> Result<Option<String>, String> {
     with_entry(url, |e| e.get_password()).await
 }
 
+fn mask(key: &str) -> String {
+    let visible = (key.chars().count() / 4).min(6);
+    key.chars().take(visible).chain("*".repeat(16).chars()).collect()
+}
+
 #[tauri::command]
-pub async fn has_ai_key(url: String) -> Result<bool, String> {
-    Ok(load_key(&url).await?.is_some())
+pub async fn ai_key_hint(url: String) -> Result<Option<String>, String> {
+    Ok(load_key(&url).await?.as_deref().map(mask))
 }
 
 #[tauri::command]
@@ -106,7 +111,7 @@ pub async fn ai_request(req: AiRequest) -> Result<AiResponse, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::origin_of;
+    use super::{mask, origin_of};
 
     #[test]
     fn chave_vale_para_o_endereco_e_nao_para_o_caminho() {
@@ -115,6 +120,14 @@ mod tests {
         assert_ne!(a, origin_of("https://api.openai.com.exemplo.net/v1").unwrap());
         assert_ne!(a, origin_of("http://api.openai.com/v1").unwrap());
         assert_ne!(origin_of("http://localhost:1234").unwrap(), origin_of("http://localhost:11434").unwrap());
+    }
+
+    #[test]
+    fn mostra_so_o_comeco_da_chave() {
+        assert_eq!(mask("sk-proj-abcdefghijklmnopqrstuvwxyz"), "sk-pro****************");
+        assert_eq!(mask("12345678"), "12****************");
+        assert_eq!(mask("abc"), "****************");
+        assert_eq!(mask("çãéíõúâê"), "çã****************");
     }
 
     #[test]
