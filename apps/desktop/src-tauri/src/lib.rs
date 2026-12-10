@@ -13,7 +13,7 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::ManagerExt as _;
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_sql::{DbInstances, DbPool, Migration, MigrationKind};
 
 const DEFAULT_SHORTCUT: &str = "Ctrl+Alt+N";
@@ -48,6 +48,7 @@ struct ShortcutStatus {
 #[derive(Default)]
 struct AppState {
     status: Mutex<ShortcutStatus>,
+    voice: Mutex<Option<Shortcut>>,
 }
 
 fn settings_path(app: &AppHandle) -> Option<PathBuf> {
@@ -77,7 +78,10 @@ fn is_wayland() -> bool {
 /// Troca o atalho de captura. Em caso de erro, tenta voltar ao anterior.
 fn apply_shortcut(app: &AppHandle, accel: &str) -> ShortcutStatus {
     let gs = app.global_shortcut();
-    let _ = gs.unregister_all();
+    let previous = app.state::<AppState>().status.lock().unwrap().clone();
+    if previous.registered {
+        let _ = gs.unregister(previous.accelerator.as_str());
+    }
     let result = gs.register(accel);
     let status = ShortcutStatus {
         accelerator: accel.to_string(),
@@ -90,9 +94,8 @@ fn apply_shortcut(app: &AppHandle, accel: &str) -> ShortcutStatus {
     status
 }
 
-/// Mostra a barra de captura no monitor onde está o mouse.
-/// A janela já existe escondida desde o início: aqui só posiciona e mostra.
-fn show_capture_window(app: &AppHandle) {
+
+fn show_capture_window(app: &AppHandle, voice: bool) {
     let Some(win) = app.get_webview_window("capture") else { return };
     if let Ok(cursor) = app.cursor_position() {
         if let Ok(Some(monitor)) = app.monitor_from_point(cursor.x, cursor.y) {
@@ -107,6 +110,9 @@ fn show_capture_window(app: &AppHandle) {
     let _ = app.emit_to("capture", "capture:open", ());
     let _ = win.show();
     let _ = win.set_focus();
+    if voice {
+        let _ = app.emit_to("capture", "capture:voice", ());
+    }
 }
 
 fn show_main_window(app: &AppHandle) {
@@ -119,7 +125,7 @@ fn show_main_window(app: &AppHandle) {
 
 #[tauri::command]
 fn show_capture(app: AppHandle) {
-    show_capture_window(&app);
+    show_capture_window(&app, false);
 }
 
 #[tauri::command]
@@ -127,6 +133,7 @@ fn hide_capture(app: AppHandle) {
     if let Some(win) = app.get_webview_window("capture") {
         let _ = win.hide();
     }
+    audio::stop(&app, "hidden");
 }
 
 #[tauri::command]
@@ -154,6 +161,20 @@ fn set_shortcut(app: AppHandle, accelerator: String) -> Result<ShortcutStatus, S
     }
     save_settings(&app, &Settings { shortcut: accelerator, ..previous })?;
     Ok(status)
+}
+
+#[tauri::command]
+fn set_voice_shortcut(app: AppHandle, accelerator: Option<String>) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let next = accelerator.map(|a| a.parse::<Shortcut>().map_err(|e| e.to_string())).transpose()?;
+    let previous = state.voice.lock().unwrap().take();
+    if let Some(old) = previous {
+        let _ = app.global_shortcut().unregister(old);
+    }
+    let result = next.map_or(Ok(()), |s| app.global_shortcut().register(s).map_err(|e| e.to_string()));
+    let active = if result.is_ok() { next } else { previous.filter(|old| app.global_shortcut().register(*old).is_ok()) };
+    *state.voice.lock().unwrap() = active;
+    result
 }
 
 /// Aplica o resultado da IA numa transação, usando o pool que o plugin SQL já abriu.
@@ -212,17 +233,19 @@ pub fn run() {
     tauri::Builder::default()
         // Primeiro: uma segunda execução (ex.: `lapso --capture`) só avisa a que já está aberta.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            if argv.iter().any(|a| a == "--capture") {
-                show_capture_window(app);
+            let voice = argv.iter().any(|a| a == "--voice");
+            if voice || argv.iter().any(|a| a == "--capture") {
+                show_capture_window(app, voice);
             } else {
                 show_main_window(app);
             }
         }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
+                .with_handler(|app, shortcut, event| {
                     if event.state == ShortcutState::Pressed {
-                        show_capture_window(app);
+                        let voice = *app.state::<AppState>().voice.lock().unwrap() == Some(*shortcut);
+                        show_capture_window(app, voice);
                     }
                 })
                 .build(),
@@ -230,17 +253,25 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::Builder::new().args(["--hidden"]).build())
         .plugin(tauri_plugin_sql::Builder::default().add_migrations(DB_URL, migrations()).build())
         .manage(AppState::default())
+        .manage(audio::Recorder::default())
         .invoke_handler(tauri::generate_handler![
             show_capture,
             hide_capture,
             show_main,
             get_shortcut_status,
             set_shortcut,
+            set_voice_shortcut,
             apply_ai_result,
             ai::ai_request,
+            ai::cancel_ai_request,
             ai::ai_key_hint,
             ai::set_ai_key,
-            audio::test_transcription
+            audio::test_transcription,
+            audio::list_microphones,
+            audio::start_recording,
+            audio::stop_recording,
+            audio::discard_recording,
+            audio::transcribe_recording
         ])
         .on_window_event(|window, event| match event {
             // Fechar só esconde: o app continua na bandeja e o atalho segue ativo.
@@ -251,6 +282,7 @@ pub fn run() {
             // Clicar fora da barra de captura fecha a barra.
             WindowEvent::Focused(false) if window.label() == "capture" => {
                 let _ = window.hide();
+                audio::stop(window.app_handle(), "hidden");
             }
             _ => {}
         })
@@ -286,7 +318,7 @@ pub fn run() {
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
-                    "capture" => show_capture_window(app),
+                    "capture" => show_capture_window(app, false),
                     "open" => show_main_window(app),
                     "quit" => app.exit(0),
                     _ => {}
@@ -307,8 +339,8 @@ pub fn run() {
             tray.build(app)?;
 
             let args: Vec<String> = std::env::args().collect();
-            if args.iter().any(|a| a == "--capture") {
-                show_capture_window(&handle);
+            if args.iter().any(|a| a == "--capture" || a == "--voice") {
+                show_capture_window(&handle, false);
             } else if !args.iter().any(|a| a == "--hidden") {
                 show_main_window(&handle);
             }

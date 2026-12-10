@@ -1,7 +1,7 @@
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { AI_PROVIDERS, AUDIO_PROVIDERS, AiHttpError, ClassifyError, isBigModel, validateApiUrl, type AiProvider } from "@lapso/core";
-import { AiOffline, classifyRemote, getAiSettings, listModels, type AiConfig } from "../lib/ai";
+import { AI_PROVIDERS, AUDIO_PROVIDERS, AiHttpError, isBigModel, validateApiUrl, type AiProvider } from "@lapso/core";
+import { classifyRemote, explainAi, getAiSettings, listModels, type AiConfig } from "../lib/ai";
 import { listAudio, testAudio } from "../lib/audio";
 import { setSetting } from "../lib/db";
 import { AiLogo } from "./AiLogo";
@@ -13,21 +13,6 @@ export interface AiSettingsHandle {
 
 type Field = "key" | "url" | "model";
 type TestState = { kind: "running" | "ok" } | { kind: "error"; msg: string };
-
-function explain(e: unknown, local: boolean): string {
-  if (e instanceof AiOffline) {
-    return local ? "Não achei a IA neste endereço. Ela está aberta?" : "Não deu pra falar com a IA. Confira a internet.";
-  }
-  if (e instanceof ClassifyError) return "Este modelo não respondeu como o Lapso precisa. Tente outro.";
-  if (e instanceof AiHttpError) {
-    if (e.status === 401 || e.status === 403) return "A chave não foi aceita.";
-    if (e.status === 402) return "A conta nessa IA está sem crédito.";
-    if (e.status === 404) return "Modelo ou endereço não encontrado.";
-    if (e.status === 429) return "Essa IA recusou por limite de uso ou falta de crédito.";
-    if (e.status < 500) return "A IA recusou o pedido. Confira a chave e o modelo.";
-  }
-  return "A IA respondeu com erro. Tente de novo daqui a pouco.";
-}
 
 interface Kind {
   id: "ai" | "audio";
@@ -66,8 +51,8 @@ export const AUDIO_AI: Kind = {
     !kind
       ? "O Lapso não usa o microfone."
       : kind === "local"
-        ? "O que você fala vai só para o servidor neste endereço."
-        : "O que você fala é enviado para este serviço, só enquanto você grava.",
+        ? "Ao terminar de falar, o áudio vai só para o servidor neste endereço."
+        : "Ao terminar de falar, o áudio é enviado para este serviço.",
   modelHelp: "Transforma a sua voz em texto. Qualquer modelo da lista serve.",
   keyHelp: "A chave deste serviço é a mesma para texto e voz.",
   list: listAudio,
@@ -92,7 +77,7 @@ const asOptions = (models: readonly string[]) => models.map((m) => ({ value: m, 
 
 const BLUR_MS = 250;
 
-export function AiSettings({ ref, kind }: { ref: Ref<AiSettingsHandle>; kind: Kind }) {
+export function AiSettings({ ref, kind, children }: { ref: Ref<AiSettingsHandle>; kind: Kind; children?: ReactNode }) {
   const id = (name: string) => `${kind.id}-${name}`;
   const providerOf = (provider: string) => kind.providers.find((p) => p.id === provider);
 
@@ -134,7 +119,7 @@ export function AiSettings({ ref, kind }: { ref: Ref<AiSettingsHandle>; kind: Ki
       list = await kind.list({ provider: id, baseUrl }, typedKey.trim() || undefined);
     } catch (e) {
       const refused = e instanceof AiHttpError && (e.status === 401 || e.status === 403);
-      if (q === query.current && refused) setErrors((x) => ({ ...x, key: explain(e, false) }));
+      if (q === query.current && refused) setErrors((x) => ({ ...x, key: explainAi(e, false) }));
     }
     if (q !== query.current) return;
     setModels(list);
@@ -203,7 +188,7 @@ export function AiSettings({ ref, kind }: { ref: Ref<AiSettingsHandle>; kind: Ki
     setTest({ kind: "running" });
     const result = await kind.test(cfg).then(
       (): TestState => ({ kind: "ok" }),
-      (e): TestState => ({ kind: "error", msg: explain(e, def?.kind !== "cloud") }),
+      (e): TestState => ({ kind: "error", msg: explainAi(e, def?.kind !== "cloud") }),
     );
     setTest((t) => (t?.kind === "running" ? result : t));
   };
@@ -397,6 +382,8 @@ export function AiSettings({ ref, kind }: { ref: Ref<AiSettingsHandle>; kind: Ki
           </span>
         </div>
       )}
+
+      {provider && children}
     </>
   );
 }

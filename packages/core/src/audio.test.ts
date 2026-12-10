@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ClassifyError } from "./ai";
+import { parse } from "./parser";
 import { AUDIO_PROVIDERS, listAudioModels, transcriptOf, transcriptionFields } from "./audio";
 
 const models = (...ids: string[]) => vi.fn(async (_: { url: string }) => ({ status: 200, body: JSON.stringify({ data: ids.map((id) => ({ id })) }) }));
@@ -42,5 +43,41 @@ describe("transcriptOf", () => {
 
   it.each(["<html>", "{}", '{"text":1}', "null"])("recusa %s", (body) => {
     expect(() => transcriptOf(body)).toThrow(ClassifyError);
+  });
+});
+
+describe("frase falada", () => {
+  const now = new Date(2026, 11, 10, 10, 0);
+
+  it("separa frases e tira o ponto final", () => {
+    expect(parse("Reunião amanhã às 15h. Lembrar de pagar o boleto hoje.", { now })).toMatchObject([
+      { type: "event", title: "Reunião", date: "2026-12-11", time: "15:00" },
+      { type: "reminder", title: "Pagar o boleto", date: "2026-12-10" },
+    ]);
+  });
+
+  it("não separa em abreviação nem em número", () => {
+    expect(parse("Consulta com a dra. Ana amanhã", { now })).toHaveLength(1);
+    expect(parse("Pagar 1.500 do aluguel", { now })).toHaveLength(1);
+    expect(parse("Olhar o site loja.ver.com", { now })).toHaveLength(1);
+  });
+
+  it.each([
+    ["Call com o cliente amanhã às três da tarde", "Call com o cliente", "15:00"],
+    ["Dentista amanhã às 10 horas da manhã", "Dentista", "10:00"],
+    ["Jantar com a Ana amanhã às oito e meia da noite", "Jantar com a Ana", "20:30"],
+    ["Reunião amanhã às 10 horas", "Reunião", "10:00"],
+  ])("%s", (frase, title, time) => {
+    expect(parse(frase, { now })).toMatchObject([{ title, time, date: "2026-12-11" }]);
+  });
+
+  it("muitos espaços seguidos não travam a barra", () => {
+    const start = performance.now();
+    expect(parse(`Pagar${" ".repeat(3000)}o boleto`, { now })).toMatchObject([{ title: "Pagar o boleto" }]);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it("não confunde 'as duas' com hora", () => {
+    expect(parse("Ligar para as duas clientes", { now })).toMatchObject([{ title: "Ligar para as duas clientes", time: null }]);
   });
 });

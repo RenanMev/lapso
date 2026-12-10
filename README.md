@@ -63,7 +63,7 @@ Você precisa de:
 
 - [Node](https://nodejs.org) 22 ou mais novo e [pnpm](https://pnpm.io/installation)
 - [Rust](https://rustup.rs) estável
-- [Pré-requisitos do Tauri](https://v2.tauri.app/start/prerequisites/). No Linux, também `libayatana-appindicator3`
+- [Pré-requisitos do Tauri](https://v2.tauri.app/start/prerequisites/). No Linux, também `libayatana-appindicator3` e ALSA (`libasound2-dev` no Debian e no Ubuntu)
 
 ```sh
 git clone https://github.com/RenanMev/lapso.git
@@ -84,9 +84,9 @@ Você escolhe a IA. Em **Ajustes** (`Ctrl+,`), selecione uma, cole a sua chave, 
 - **No seu computador:** [Ollama](https://ollama.com), sem chave e sem custo.
 - **Outras:** qualquer uma compatível com a OpenAI, como o LM Studio.
 
-Os modelos marcados como **Recomendado** bastam: são pequenos, rápidos e baratos, e a IA roda a cada captura.
+Os modelos marcados como **Recomendado** bastam: são pequenos, rápidos e baratos, e a IA só entra quando o Lapso fica em dúvida sobre o que você escreveu.
 
-Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em texto: Groq, OpenAI, Mistral, OpenRouter, um servidor no seu computador ou outro compatível com a OpenAI. Vem desligada, e a gravação ainda não está pronta ([#22](https://github.com/RenanMev/lapso/issues/22)).
+Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em texto: Groq, OpenAI, Mistral, OpenRouter, um servidor no seu computador ou outro compatível com a OpenAI. Vem desligada. Depois de ligar, aperte `Ctrl+Alt+M` em qualquer app: a barra abre já ouvindo. Fale por até 2 minutos e aperte de novo. O texto aparece para você conferir antes de salvar. O microfone e o atalho também se trocam ali.
 
 ## Privacidade
 
@@ -94,7 +94,7 @@ Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em te
 - **Com a IA desligada, o texto não sai da máquina.** Esse é o padrão.
 - **Com a IA ligada, o que você escreve vai para a IA escolhida**, inclusive enquanto digita, para montar a prévia. Com o Ollama no seu computador, nada sai dele.
 - `Ctrl+Enter` salva sem esperar a IA, mas a prévia pode já ter sido enviada.
-- O Lapso ainda não usa o microfone. O botão **Testar** da transcrição de voz envia só um segundo de silêncio.
+- **O microfone só liga quando você pede**, e desliga se a barra fechar ou perder o foco. Ao terminar, o áudio vai para o serviço que você escolheu e some do Lapso quando você salva ou fecha a barra. Ele nunca é gravado em disco.
 - A chave da IA fica no cofre de senhas do sistema.
 
 ## Atalhos
@@ -102,6 +102,7 @@ Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em te
 | Ação | Atalho |
 |---|---|
 | Capturar, de qualquer app | `Ctrl+Alt+N` (dá para trocar) |
+| Capturar falando, de qualquer app | `Ctrl+Alt+M` (dá para trocar) |
 | Capturar, dentro do app | `N N` |
 | Na barra: salvar, só no Inbox ou fechar | `Enter`, `Ctrl+Enter` ou `Esc` |
 | Paleta de comandos e busca | `Ctrl+K` |
@@ -126,7 +127,7 @@ No Wayland, os apps não conseguem registrar atalhos globais sozinhos, e o Lapso
 lapso --capture
 ```
 
-No GNOME, fica em Configurações → Teclado → Atalhos personalizados. Se o Lapso já estiver aberto, o comando só mostra a barra.
+No GNOME, fica em Configurações → Teclado → Atalhos personalizados. Se o Lapso já estiver aberto, o comando só mostra a barra. Para a barra abrir já ouvindo, use `lapso --voice`.
 
 </details>
 
@@ -154,7 +155,7 @@ packages/core   Parser em português, regras e conversa com a IA
 
 - **Primeiro:** [modo foco](https://github.com/RenanMev/lapso/issues/16)
 - **Depois:** [linha do tempo](https://github.com/RenanMev/lapso/issues/18), [Inbox mais rápido](https://github.com/RenanMev/lapso/issues/19), [dias cheios em Próximos](https://github.com/RenanMev/lapso/issues/20) e [painel na bandeja](https://github.com/RenanMev/lapso/issues/21)
-- **Ainda em decisão:** [voz](https://github.com/RenanMev/lapso/issues/22), [Google Agenda, Outlook e Notion](https://github.com/RenanMev/lapso/issues/23) e [iPhone](https://github.com/RenanMev/lapso/issues/24)
+- **Ainda em decisão:** [Google Agenda, Outlook e Notion](https://github.com/RenanMev/lapso/issues/23) e [iPhone](https://github.com/RenanMev/lapso/issues/24)
 
 ## Como contribuir
 

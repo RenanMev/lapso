@@ -9,6 +9,7 @@ import {
   destinationFor,
   formatDay,
   formatDuration,
+  needsAi,
   parse,
   toISODate,
   type ParsedItem,
@@ -16,6 +17,10 @@ import {
 import { Icon } from "../app/Icon";
 import { classifyRemote, getAiConfig, type AiConfig } from "../lib/ai";
 import { notifyChanged, saveCapture, saveRawToInbox } from "../lib/db";
+import { toAccelerator } from "../lib/shortcut";
+import { Clock } from "./Clock";
+import { Wave } from "./Wave";
+import { useVoice } from "./useVoice";
 
 /** Igual à largura da janela `capture` no tauri.conf.json: a barra tem 620 e o resto é a sombra. */
 const WIDTH = 668;
@@ -25,6 +30,8 @@ const AI_DEBOUNCE_MS = 550;
 
 interface AiPreview {
   text: string;
+  day: string;
+  spoken: boolean;
   items: ParsedItem[];
 }
 
@@ -43,12 +50,26 @@ interface Saved {
   more: number;
 }
 
+function Keys({ hints }: { hints: Array<[key: string, action: string]> }) {
+  return (
+    <span className="keys">
+      {hints.map(([key, action]) => (
+        <span key={key}>
+          <span className="k">{key}</span> {action}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function destinationText(item: ParsedItem, today: string): string {
   const dest = destinationFor(item, today);
   if (dest !== "inbox") return DESTINATION_LABEL[dest];
   const why = item.confidence < LOW_CONFIDENCE ? "incerto" : "sem data";
   return `Inbox · ${why}`;
 }
+
+const cardText = (item: ParsedItem, today: string) => [item.type, item.title, when(item, today), destinationText(item, today)].join("|");
 
 export function Capture() {
   const [text, setText] = useState("");
@@ -58,18 +79,32 @@ export function Capture() {
   const [ai, setAi] = useState<AiPreview | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [cfg, setCfg] = useState<AiConfig | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const savingRef = useRef(false);
   const generationRef = useRef(0);
   const confirmationTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [spoken, setSpoken] = useState(false);
   const cancelAiPreview = useRef<(() => void) | undefined>(undefined);
+
+  const voice = useVoice((said) => {
+    setSpoken(true);
+    setText((t) => [t.trim(), said].filter(Boolean).join(" "));
+    const input = inputRef.current;
+    input?.focus();
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      input?.animate([{ filter: "blur(6px)", opacity: 0.2 }, {}], { duration: 450, easing: "cubic-bezier(0.16, 1, 0.3, 1)" });
+    }
+  });
+  const cancelVoice = voice.cancel;
 
   const trimmed = text.trim();
   const today = toISODate(new Date());
-  const local = useMemo(() => (trimmed ? parse(trimmed) : []), [trimmed]);
-  const aiFresh = ai !== null && ai.text === trimmed;
+  const local = useMemo(() => (trimmed ? parse(trimmed) : []), [trimmed, today]);
+  const aiFresh = ai !== null && ai.text === trimmed && ai.day === today;
   const preview = aiFresh ? ai.items : local;
+  const askAi = !!cfg && needsAi(trimmed, local);
+  const waiting = spoken && askAi && !aiFresh;
 
   const invalidate = useCallback(() => {
     generationRef.current++;
@@ -80,14 +115,16 @@ export function Capture() {
 
   const reset = useCallback(() => {
     invalidate();
+    cancelVoice();
     setText("");
     setSaved(null);
     setSaveError(false);
     setAi(null);
     setAiLoading(false);
+    setSpoken(false);
     savingRef.current = false;
     setSaving(false);
-  }, [invalidate]);
+  }, [invalidate, cancelVoice]);
 
   // Reabrir após perder o foco preserva o rascunho e uma eventual falha.
   useEffect(() => {
@@ -121,6 +158,10 @@ export function Capture() {
     };
   }, [invalidate]);
 
+  useEffect(() => {
+    if (saved === null) inputRef.current?.focus();
+  }, [saved]);
+
   // A janela acompanha a altura do conteúdo (a área transparente não recebe clique).
   useEffect(() => {
     const el = panelRef.current;
@@ -134,36 +175,52 @@ export function Capture() {
   }, []);
 
   useEffect(() => {
-    if (!cfg || !trimmed || saved !== null) return;
-    if (ai?.text === trimmed) return;
+    if (!cfg || !askAi || saved !== null || aiFresh) return;
     const ctrl = new AbortController();
     const timer = setTimeout(async () => {
       setAiLoading(true);
       try {
         const signal = AbortSignal.any([ctrl.signal, AbortSignal.timeout(8000)]);
         const items = await classifyRemote(cfg, trimmed, new Date(), signal);
-        if (!ctrl.signal.aborted && items.length) setAi({ text: trimmed, items });
+        if (!ctrl.signal.aborted && items.length) setAi({ text: trimmed, day: today, spoken, items });
       } catch {
         // Sem IA agora: o parser local segue valendo e a fila tenta depois.
       } finally {
-        if (!ctrl.signal.aborted) setAiLoading(false);
+        if (!ctrl.signal.aborted) {
+          setAiLoading(false);
+          setSpoken(false);
+        }
       }
-    }, AI_DEBOUNCE_MS);
+    }, spoken ? 0 : AI_DEBOUNCE_MS);
     const cancel = () => {
       clearTimeout(timer);
       ctrl.abort();
+      setAiLoading(false);
     };
     cancelAiPreview.current = cancel;
     return () => {
       cancel();
       cancelAiPreview.current = undefined;
     };
-  }, [cfg, trimmed, saved, ai]);
+  }, [cfg, askAi, trimmed, saved, aiFresh, today]);
 
   const close = useCallback(() => {
     invoke("hide_capture");
     reset();
   }, [reset]);
+
+  const onVoice = useRef(() => {});
+  onVoice.current = () => {
+    if (saved !== null) reset();
+    if (!savingRef.current) voice.toggle();
+  };
+
+  useEffect(() => {
+    const un = listen("capture:voice", () => onVoice.current());
+    return () => {
+      un.then((f) => f());
+    };
+  }, []);
 
   const save = useCallback(
     async (useAi: boolean) => {
@@ -175,7 +232,7 @@ export function Capture() {
       let confirmation: Saved = { title: "Salvo no Inbox", detail: "· sem IA", more: 0 };
       try {
         if (useAi && preview.length > 0) {
-          const items = await saveCapture(trimmed, preview, aiFresh ? "done" : cfg ? "pending" : "skipped");
+          const items = await saveCapture(trimmed, preview, aiFresh ? "done" : askAi ? "pending" : "skipped");
           if (!items.length) throw new Error("Nenhum item foi salvo");
           const first = preview[0]!;
           const time = when(first, today);
@@ -202,18 +259,27 @@ export function Capture() {
         if (generation === generationRef.current) close();
       }, CONFIRM_MS);
     },
-    [trimmed, preview, today, aiFresh, cfg, close],
+    [trimmed, preview, today, aiFresh, askAi, close],
   );
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
       e.preventDefault();
-      if (!savingRef.current) close();
-    } else if (e.key === "Enter") {
+      if (voice.phase !== "idle") voice.cancel();
+      else if (!savingRef.current) close();
+    } else if (toAccelerator(e) === voice.shortcut) {
       e.preventDefault();
-      save(!(e.ctrlKey || e.metaKey));
+      onVoice.current();
+    } else if (e.key === "Enter" && e.target === inputRef.current) {
+      e.preventDefault();
+      if (voice.phase === "recording") voice.toggle();
+      else if (voice.phase === "idle") save(!(e.ctrlKey || e.metaKey));
     }
   };
+
+  const recording = voice.phase === "recording";
+  const transcribing = voice.phase === "transcribing";
+  const analysing = !!cfg && preview.length > 0;
 
   return (
     <div className="capture">
@@ -229,46 +295,110 @@ export function Capture() {
             {saved.more > 0 && <span className="m">+{saved.more}</span>}
           </div>
         ) : (
-          <div className="cap">
+          <div className="cap" onKeyDown={onKeyDown}>
             <div className="cap-in">
-              <div className={`ai-ic${aiLoading ? " busy" : ""}`}>
-                <Icon name="ai" />
+              <div className={`ai-ic${aiLoading || waiting || transcribing ? " busy" : ""}`}>
+                <Icon name={recording ? "mic" : "ai"} />
               </div>
-              <input
+              <textarea
+                rows={1}
                 ref={inputRef}
                 className="cap-text"
                 value={text}
                 readOnly={saving}
                 onChange={(e) => {
-                  if (!savingRef.current) setText(e.target.value);
+                  if (savingRef.current) return;
+                  setText(e.target.value.replace(/\s*\n\s*/g, " "));
+                  setSpoken(false);
                 }}
-                onKeyDown={onKeyDown}
-                placeholder="O que tá na cabeça?"
+                placeholder={recording ? "Pode falar…" : transcribing ? "Só um instante…" : "O que tá na cabeça?"}
                 aria-label="Capturar"
                 spellCheck={false}
                 autoComplete="off"
               />
+              {voice.enabled && !transcribing && (
+                <button
+                  type="button"
+                  className={`cap-mic${recording ? " on" : ""}`}
+                  aria-label={recording ? "Terminar de falar" : "Falar"}
+                  title={`${recording ? "Terminar" : "Falar"} (${voice.shortcut})`}
+                  disabled={saving}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={voice.toggle}
+                >
+                  <Icon name={recording ? "stop" : "mic"} />
+                </button>
+              )}
             </div>
+            {voice.phase !== "idle" && <Wave levels={voice.levels} reading={transcribing} />}
             {saveError && (
               <div className="capture-error" role="alert">
                 Não foi possível salvar. Pressione Enter ou Ctrl+Enter para tentar novamente.
               </div>
             )}
             {preview.length > 0 && (
-              <div className="cap-body" aria-live="polite">
-                {preview.map((item, i) => (
-                  <div key={i} className={`card t-${item.type}`}>
-                    <span className="dot" role="img" aria-label={TYPE_LABEL[item.type]} title={TYPE_LABEL[item.type]} />
-                    <span className="ti">{item.title}</span>
-                    <span className="sb">{when(item, today)}</span>
-                    <span className="dest">
-                      <Icon name="arrow" />
-                      {destinationText(item, today)}
-                    </span>
-                  </div>
-                ))}
+              <div className={`cap-body${aiLoading || waiting ? " reading" : ""}`} aria-live="polite">
+                {waiting && local.map((_, i) => <div key={`wait${i}`} className="card wait" aria-hidden />)}
+                {!waiting &&
+                  preview.map((item, i) => {
+                    const refined = aiFresh && (ai.spoken || cardText(item, today) !== (local[i] && cardText(local[i], today)));
+                    return (
+                      <div
+                        key={refined ? `ai${i}` : i}
+                        className={`card t-${item.type}${refined ? " refined" : ""}`}
+                        style={{ animationDelay: `${Math.min(i, 4) * 50}ms` }}
+                      >
+                        <span className="dot" role="img" aria-label={TYPE_LABEL[item.type]} title={TYPE_LABEL[item.type]} />
+                        <span className="ti">{item.title}</span>
+                        <span className="sb">{when(item, today)}</span>
+                        <span className="dest">
+                          <Icon name="arrow" />
+                          {destinationText(item, today)}
+                        </span>
+                      </div>
+                    );
+                  })}
               </div>
             )}
+            <div role="status">
+              {(voice.phase !== "idle" || voice.notice || analysing) && (
+                <div className="cap-foot">
+                  <span className="state">
+                    {recording && voice.live && <span className="rec" />}
+                    {recording ? (
+                      voice.live ? "Ouvindo" : "Abrindo o microfone…"
+                    ) : transcribing ? (
+                      "Transcrevendo…"
+                    ) : voice.notice ? (
+                      voice.notice.text
+                    ) : aiLoading || waiting ? (
+                      "A IA está organizando…"
+                    ) : aiFresh ? (
+                      <>
+                        <Icon name="check" /> Organizado pela IA
+                      </>
+                    ) : null}
+                  </span>
+                  {recording && voice.live && <Clock />}
+                  {voice.phase === "idle" && voice.notice?.retry && (
+                    <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={voice.retry}>
+                      Tentar de novo
+                    </button>
+                  )}
+                  <Keys
+                    hints={
+                      recording
+                        ? [["Enter", "terminar"], ["Esc", "cancelar"]]
+                        : transcribing
+                          ? [["Esc", "cancelar"]]
+                          : voice.notice || !trimmed
+                            ? []
+                            : [["Enter", "salvar"], ["Ctrl Enter", "só anotar"]]
+                    }
+                  />
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>

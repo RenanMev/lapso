@@ -39,7 +39,7 @@ const VERBS = [
 ];
 const VERB_RE = VERBS.join("|");
 
-const EVENT_WORDS = [
+export const EVENT_WORDS = [
   "reuniao", "call", "meeting", "consulta", "dentista", "medico", "medica", "almoco com",
   "jantar com", "cafe com", "aniversario", "encontro", "entrevista", "aula", "voo", "evento",
   "1:1", "one on one", "daily", "standup", "apresentacao", "workshop", "festa", "show",
@@ -77,8 +77,10 @@ const WEEKDAYS = ["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "s
 
 const NUMBER_WORDS: Record<string, number> = {
   um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8,
-  nove: 9, dez: 10, quinze: 15, vinte: 20, trinta: 30, meia: 0.5,
+  nove: 9, dez: 10, onze: 11, doze: 12, quinze: 15, vinte: 20, trinta: 30, meia: 0.5,
 };
+
+const HOURS = "uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze";
 
 const toNumber = (s: string): number => NUMBER_WORDS[s] ?? Number(s.replace(",", "."));
 
@@ -93,7 +95,7 @@ const SPLIT_RE = new RegExp(
     "\\s*[\\n;]+\\s*",
     "\\s*\\|\\s*",
     `\\s*,?\\s+e\\s+(?=(?:tambem\\s+)?(?:me\\s+)?(?:${VERB_RE})\\b)`,
-    `\\s*,\\s*(?=(?:tambem\\s+)?(?:me\\s+)?(?:${VERB_RE})\\b)`,
+    `(?:\\s*,\\s*|[.!?]+\\s+)(?=(?:tambem\\s+)?(?:me\\s+)?(?:${VERB_RE})\\b)`,
   ].join("|"),
   "g",
 );
@@ -229,10 +231,10 @@ function extract(norm: string, now: Date): Extraction {
   // "às 3", "às 3 e meia", "3 da tarde"
   if (!ex.time) {
     const t =
-      take(/\b(?:as|pras|ate as|por volta das|la pelas)\s+(\d{1,2})(\s+e\s+meia)?(?:\s+(?:da|de)\s+(manha|tarde|noite))?(?![a-z0-9:])/) ??
-      take(/\b(\d{1,2})(\s+e\s+meia)?\s+(?:da|de)\s+(manha|tarde|noite)\b/);
+      take(/\b(?:as|pras|ate as|por volta das|la pelas)\s+(\d{1,2})(?:\s+horas?)?(\s+e\s+meia)?(?:\s+(?:da|de)\s+(manha|tarde|noite))?(?![a-z0-9:])/) ??
+      take(new RegExp(`\\b(\\d{1,2}|${HOURS})(?:\\s+horas?)?(\\s+e\\s+meia)?\\s+(?:da|de)\\s+(manha|tarde|noite)\\b`));
     if (t) {
-      let h = Number(t[1]);
+      let h = toNumber(t[1]!);
       if (t[3]) h = pm(h, t[3]);
       else if (h >= 1 && h <= 6) h += 12; // "às 3" quase sempre é de tarde
       if (h <= 23) ex.time = hhmm(h, t[2] ? 30 : 0);
@@ -391,7 +393,7 @@ function cleanTitle(original: string, spans: Array<[number, number]>, prefixLen:
     .filter(Boolean)
     .join(" ");
   title = title.replace(LEADING, "").replace(/\s{2,}/g, " ").replace(/\s+([,.!?])/g, "$1").trim();
-  title = title.replace(/[,;:\-–]+$/, "").trim();
+  title = title.replace(/[.,;:\-–]+$/, "").trim();
   return title ? title[0]!.toUpperCase() + title.slice(1) : "";
 }
 
@@ -438,7 +440,7 @@ export function parse(text: string, opts: ParseOptions = {}): ParsedItem[] {
   const now = opts.now ?? new Date();
   const items: ParsedItem[] = [];
   let lastDate: string | null = null;
-  for (const seg of splitSegments(text)) {
+  for (const seg of splitSegments(text.replace(/[^\S\n]+/g, " "))) {
     const item = parseSegment(seg, now, lastDate);
     if (item.date) lastDate = item.date;
     items.push(item);
