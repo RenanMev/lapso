@@ -36,6 +36,7 @@ const VERBS = [
   "renovar", "trocar", "consertar", "instalar", "atualizar", "corrigir", "subir", "publicar",
   "devolver", "entregar", "retirar", "sacar", "transferir", "agradecer", "convidar", "olhar",
   "ver", "procurar", "pesquisar", "organizar", "separar", "imprimir", "assinar", "tirar",
+  "pegar", "planejar", "cobrar", "conferir", "finalizar",
 ];
 const VERB_RE = VERBS.join("|");
 
@@ -342,13 +343,13 @@ function classify(norm: string, hasTime: boolean): Classification {
     );
   if (reminder) return { type: "reminder", confidence: 0.85, prefixLen: reminder[0].length };
 
-  if (EVENT_WORDS.some((w) => hasWord(norm, w)))
-    return { type: "event", confidence: hasTime ? 0.9 : 0.75, prefixLen: 0 };
-
   const task = new RegExp(
     `^(\\s*(?:(?:eu\\s+)?(?:preciso|tenho que|tenho de|tem que|devo|vou)\\s+)?)(?:${VERB_RE})\\b`,
   ).exec(norm);
   if (task) return { type: "task", confidence: 0.8, prefixLen: task[1]!.length };
+
+  if (EVENT_WORDS.some((w) => hasWord(norm, w)))
+    return { type: "event", confidence: hasTime ? 0.9 : 0.75, prefixLen: 0 };
 
   if (/\bideia\b/.test(norm)) return { type: "note", confidence: 0.7, prefixLen: 0 };
   if (hasTime) return { type: "event", confidence: 0.6, prefixLen: 0 };
