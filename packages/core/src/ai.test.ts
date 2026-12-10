@@ -1,0 +1,85 @@
+import { describe, expect, it, vi } from "vitest";
+import { classifyWithAi, listAiModels, parseAiItems, sanitize, type AiHttpRequest } from "./ai";
+
+const req = { text: "oi", now: "2026-12-10T14:00" };
+const content = '{"items":[{"type":"note","title":"Oi","confidence":1}]}';
+const openAi = { status: 200, body: JSON.stringify({ choices: [{ message: { content } }] }) };
+const anthropic = { status: 200, body: JSON.stringify({ stop_reason: "end_turn", content: [{ type: "text", text: content }] }) };
+const bodyOf = (r: AiHttpRequest) => JSON.parse(r.body!);
+
+describe("sanitize", () => {
+  it("descarta formatos inválidos e itens sem título", () => {
+    const out = sanitize([
+      { type: "event", title: " Reunião ", date: "amanhã", time: "3pm", durationMin: -5, area: null, confidence: 1.4 },
+      { type: "task", title: "  ", date: null, time: null, durationMin: null, area: null, confidence: 0.9 },
+    ]);
+    expect(out).toEqual([
+      { type: "event", title: "Reunião", date: null, time: null, durationMin: null, area: null, confidence: 1 },
+    ]);
+  });
+});
+
+describe("parseAiItems", () => {
+  const item = '{"type":"task","title":"Pagar","date":"2026-12-11"}';
+  it.each([
+    ["puro", `{"items":[${item}]}`],
+    ["em bloco de código", "```json\n" + `{"items":[${item}]}` + "\n```"],
+    ["depois do raciocínio", `<think>{hmm}</think>{"items":[${item}]}`],
+  ])("lê JSON %s", (_, text) => {
+    expect(parseAiItems(text)).toEqual([
+      { type: "task", title: "Pagar", date: "2026-12-11", time: null, durationMin: null, area: null, confidence: 0.5 },
+    ]);
+  });
+  it("ignora item inválido e aceita número como texto", () => {
+    const out = parseAiItems('{"items":[{"type":"xx","title":"a"},{"type":"event","title":"b","durationMin":"60","confidence":"0.9"}]}');
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ durationMin: 60, confidence: 0.9 });
+  });
+  it.each(["", "não sei", "{quebrado}", '{"outra":1}', '{"items":[{"type":"xx","title":"a"}]}'])("recusa %j", (t) =>
+    expect(() => parseAiItems(t)).toThrow("unparsed"),
+  );
+});
+
+describe("classifyWithAi", () => {
+  it("usa o formato da OpenAI, recua para um JSON mais simples e lembra disso", async () => {
+    const http = vi.fn(async (r: AiHttpRequest) =>
+      bodyOf(r).response_format?.type === "json_schema" ? { status: 400, body: "{}" } : openAi,
+    );
+    const target = { provider: "deepseek", baseUrl: "https://x/v1", model: "m" };
+    expect((await classifyWithAi(http, target, req))[0]!.title).toBe("Oi");
+    await classifyWithAi(http, target, req);
+    expect(http.mock.calls.map(([r]) => bodyOf(r).response_format.type)).toEqual(["json_schema", "json_object", "json_object"]);
+    expect(http.mock.calls[0]![0]).toMatchObject({ url: "https://x/v1/chat/completions", auth: "bearer" });
+  });
+
+  it("usa o formato da Anthropic", async () => {
+    const http = vi.fn(async (_: AiHttpRequest) => anthropic);
+    const out = await classifyWithAi(http, { provider: "anthropic", baseUrl: "https://a/v1", model: "m" }, req);
+    expect(out[0]!.title).toBe("Oi");
+    const r = http.mock.calls[0]![0];
+    expect(r).toMatchObject({ url: "https://a/v1/messages", auth: "x-api-key", headers: { "anthropic-version": "2023-06-01" } });
+    expect(bodyOf(r).output_config.format.type).toBe("json_schema");
+  });
+
+  it.each([400, 401, 429, 500])("erro %i aparece com o status", async (status) => {
+    const target = { provider: "groq", baseUrl: `https://e${status}`, model: "m" };
+    await expect(classifyWithAi(async () => ({ status, body: "" }), target, req)).rejects.toMatchObject({ status });
+  });
+
+  it("não envia texto grande demais", async () => {
+    const http = vi.fn(async () => openAi);
+    const target = { provider: "groq", baseUrl: "https://grande", model: "m" };
+    await expect(classifyWithAi(http, target, { ...req, text: "a".repeat(4001) })).rejects.toThrow("invalid");
+    expect(http).not.toHaveBeenCalled();
+  });
+
+  it("resposta que não é JSON não serve", async () => {
+    const target = { provider: "groq", baseUrl: "https://html", model: "m" };
+    await expect(classifyWithAi(async () => ({ status: 200, body: "<html>" }), target, req)).rejects.toThrow("unparsed");
+  });
+});
+
+it("listAiModels traz só modelos de texto", async () => {
+  const body = JSON.stringify({ data: [{ id: "models/b" }, { id: "text-embedding-3" }, { id: "a" }] });
+  expect(await listAiModels(async () => ({ status: 200, body }), { provider: "gemini", baseUrl: "https://g" })).toEqual(["a", "b"]);
+});

@@ -133,7 +133,6 @@ export function Capture() {
     return () => ro.disconnect();
   }, []);
 
-  // Prévia da IA enquanto digita, quando há servidor configurado.
   useEffect(() => {
     if (!cfg || !trimmed || saved !== null) return;
     if (ai?.text === trimmed) return;

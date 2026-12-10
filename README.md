@@ -45,7 +45,7 @@ O que está acontecendo agora, o que vem depois e o que não tem hora marcada.
   </tr>
   <tr>
     <td><img src="docs/imagens/paleta.png" alt="Paleta de comandos aberta sobre a tela Hoje."><br><b>Paleta</b>: <code>Ctrl+K</code> busca itens e roda comandos.</td>
-    <td><img src="docs/imagens/ajustes.png" alt="Janela de Ajustes com atalho de captura, servidor da IA e início automático."><br><b>Ajustes</b>: atalho, servidor da IA e abrir com o sistema.</td>
+    <td><img src="docs/imagens/ajustes.png" alt="Janela de Ajustes com atalho de captura, escolha da IA, chave, modelo e início automático."><br><b>Ajustes</b>: atalho, IA e abrir com o sistema.</td>
   </tr>
 </table>
 
@@ -72,23 +72,21 @@ Para gerar um instalador, use `pnpm build` (NSIS e MSI no Windows; AppImage, deb
 
 ### Ligar a IA (opcional)
 
-A IA roda num pequeno servidor seu, com a sua credencial da [Anthropic](https://platform.claude.com). O uso é cobrado na sua conta.
+Você escolhe a IA. Em **Ajustes** (`Ctrl+,`), selecione uma, cole a sua chave, escolha o modelo e clique em **Testar**.
 
-1. Copie `apps/api/.env.example` para `apps/api/.env`.
-2. Preencha `ANTHROPIC_API_KEY` e troque o valor de `LAPSO_API_TOKEN` por uma senha sua.
-3. Rode `pnpm dev:api`.
-4. No app, abra **Ajustes** e informe o servidor `http://127.0.0.1:8787` e o mesmo token.
+- **Na nuvem:** Claude, GPT, Gemini, Groq, Mistral, DeepSeek, Grok e OpenRouter. O uso é cobrado na sua conta.
+- **No seu computador:** [Ollama](https://ollama.com), sem chave e sem custo.
+- **Outras:** qualquer uma compatível com a OpenAI, como o LM Studio.
 
-> [!IMPORTANT]
-> Sem `LAPSO_API_TOKEN`, o servidor aceita qualquer requisição e gasta os seus créditos. Defina sempre um token.
+Prefira um modelo pequeno e rápido, porque ele roda a cada captura.
 
 ## Privacidade
 
 - **Seus itens ficam no seu computador**, num banco SQLite. Não há conta nem sincronização.
 - **Com a IA desligada, o texto não sai da máquina.** Esse é o padrão.
-- **Com a IA ligada, cada captura vai para o servidor que você configurou**, e dele para a API da Anthropic. O texto também é enviado enquanto você digita, para montar a prévia. O servidor não grava o texto no log.
+- **Com a IA ligada, o que você escreve vai para a IA escolhida**, inclusive enquanto digita, para montar a prévia. Com o Ollama no seu computador, nada sai dele.
 - `Ctrl+Enter` salva sem esperar a IA, mas a prévia pode já ter sido enviada.
-- O token do servidor fica sem criptografia no banco local.
+- A chave da IA fica no cofre de senhas do sistema.
 
 ## Atalhos
 
@@ -129,7 +127,7 @@ flowchart LR
   A[Você escreve] --> B[Parser local]
   B --> C[(SQLite)]
   C --> D[Hoje, Inbox, Próximos e Notas]
-  C -. se a IA estiver ligada .-> E[Servidor do Lapso]
+  C -. se a IA estiver ligada .-> E[IA escolhida]
   E -. refina .-> C
 ```
 
@@ -139,8 +137,7 @@ Vai para o Inbox o que tem confiança baixa, além de tarefas e lembretes sem da
 
 ```
 apps/desktop    App: Tauri 2 (Rust), React e TypeScript
-apps/api        Servidor da IA: Fastify e Claude
-packages/core   Parser em português e regras, usados pelos dois
+packages/core   Parser em português, regras e conversa com a IA
 ```
 
 ## O que vem por aí
@@ -158,3 +155,5 @@ Para mexer no código, comece pelo [guia de contribuição](CONTRIBUTING.md).
 ## Licença
 
 [MIT](LICENSE). Pode usar, modificar e distribuir, mantendo o aviso de direitos autorais.
+
+Os logos das IAs vêm do [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT) e são marcas dos respectivos donos.

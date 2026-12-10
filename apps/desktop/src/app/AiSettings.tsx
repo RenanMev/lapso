@@ -1,0 +1,327 @@
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { AI_PROVIDERS, AiHttpError, ClassifyError, aiProvider, validateApiUrl } from "@lapso/core";
+import { AiOffline, classifyRemote, getAiSettings, listModels, type AiConfig } from "../lib/ai";
+import { setSetting } from "../lib/db";
+import { AiLogo } from "./AiLogo";
+import { Picker, type PickerGroup } from "./Picker";
+
+export interface AiSettingsHandle {
+  save: () => Promise<boolean>;
+}
+
+type Field = "key" | "url" | "model";
+type TestState = { kind: "running" | "ok" } | { kind: "error"; msg: string };
+
+function explain(e: unknown, local: boolean): string {
+  if (e instanceof AiOffline) {
+    return local ? "Não achei a IA neste endereço. Ela está aberta?" : "Não deu pra falar com a IA. Confira a internet.";
+  }
+  if (e instanceof ClassifyError) return "Este modelo não respondeu como o Lapso precisa. Tente outro.";
+  if (e instanceof AiHttpError) {
+    if (e.status === 401 || e.status === 403) return "A chave não foi aceita.";
+    if (e.status === 402) return "A conta nessa IA está sem crédito.";
+    if (e.status === 404) return "Modelo ou endereço não encontrado.";
+    if (e.status === 429) return "Essa IA recusou por limite de uso ou falta de crédito.";
+    if (e.status < 500) return "A IA recusou o pedido. Confira a chave e o modelo.";
+  }
+  return "A IA respondeu com erro. Tente de novo daqui a pouco.";
+}
+
+const PROVIDERS: PickerGroup[] = [
+  { options: [{ value: "", label: "Desligada" }] },
+  ...(
+    [
+      ["Na nuvem", "cloud"],
+      ["No seu computador", "local"],
+      ["Outras", "custom"],
+    ] as const
+  ).map(([heading, kind]) => ({
+    heading,
+    options: AI_PROVIDERS.filter((p) => p.kind === kind).map((p) => ({ value: p.id, label: p.label })),
+  })),
+];
+
+const asOptions = (models: readonly string[]) => models.map((m) => ({ value: m, label: m }));
+
+const BLUR_MS = 250;
+
+export function AiSettings({ ref }: { ref: Ref<AiSettingsHandle> }) {
+  const [provider, setProvider] = useState("");
+  const [model, setModel] = useState("");
+  const [customUrl, setCustomUrl] = useState("");
+  const [key, setKey] = useState("");
+  const [hasKey, setHasKey] = useState(false);
+  const [models, setModels] = useState<string[]>([]);
+  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const [test, setTest] = useState<TestState | null>(null);
+  const picked = useRef(false);
+  const query = useRef(0);
+
+  const def = aiProvider(provider);
+
+  const baseOf = (id: string, typedUrl: string): string => {
+    const d = aiProvider(id);
+    if (!d || d.kind === "cloud") return d?.baseUrl ?? "";
+    const url = validateApiUrl(typedUrl);
+    return url.ok ? url.value : "";
+  };
+
+  const refresh = async (id: string, typedUrl: string, typedKey: string) => {
+    const q = ++query.current;
+    const d = aiProvider(id);
+    const baseUrl = baseOf(id, typedUrl);
+    if (!d || !baseUrl) {
+      setHasKey(false);
+      setModels([]);
+      return;
+    }
+    const saved = await invoke<boolean>("has_ai_key", { url: baseUrl }).catch(() => false);
+    if (q !== query.current) return;
+    setHasKey(saved);
+    if (d.kind === "cloud" && !d.publicModels && !saved && !typedKey.trim()) return setModels([]);
+    let list: string[] = [];
+    try {
+      list = await listModels({ provider: id, baseUrl }, typedKey.trim() || undefined);
+    } catch (e) {
+      const refused = e instanceof AiHttpError && (e.status === 401 || e.status === 403);
+      if (q === query.current && refused) setErrors((x) => ({ ...x, key: explain(e, false) }));
+    }
+    if (q !== query.current) return;
+    setModels(list);
+    if (list.length && !picked.current) {
+      setModel((m) => (list.includes(m) ? m : (d.models.find((x) => list.includes(x)) ?? list[0]!)));
+    }
+  };
+
+  const onBlur = () => {
+    const q = query.current;
+    setTimeout(() => q === query.current && refresh(provider, customUrl, key), BLUR_MS);
+  };
+
+  useEffect(() => {
+    getAiSettings().then((s) => {
+      setProvider(s.provider);
+      setModel(s.model || aiProvider(s.provider)?.models[0] || "");
+      picked.current = !!s.model;
+      setCustomUrl(s.baseUrl);
+      refresh(s.provider, s.baseUrl, "");
+    });
+  }, []);
+
+  const changed = (field?: Field) => {
+    setTest(null);
+    if (field) setErrors((e) => ({ ...e, [field]: undefined }));
+  };
+
+  const choose = (id: string) => {
+    const url = aiProvider(id)?.baseUrl ?? "";
+    setProvider(id);
+    setModel(aiProvider(id)?.models[0] ?? "");
+    picked.current = false;
+    setKey("");
+    setHasKey(false);
+    setModels([]);
+    setErrors({});
+    setTest(null);
+    setCustomUrl(url);
+    refresh(id, url, "");
+  };
+
+  const read = (): AiConfig | null => {
+    if (!def) return null;
+    const found: Partial<Record<Field, string>> = {};
+    const url = validateApiUrl(customUrl);
+    if (def.kind === "cloud") {
+      if (!key.trim() && !hasKey) found.key = "Cole a sua chave.";
+    } else if (!url.ok || !url.value) {
+      found.url = url.ok ? "Informe o endereço da IA." : url.error;
+    }
+    if (!model) found.model = "Escolha um modelo.";
+    setErrors(found);
+    if (Object.keys(found).length) return null;
+    return {
+      provider,
+      baseUrl: baseOf(provider, customUrl),
+      model,
+      key: key.trim() || undefined,
+    };
+  };
+
+  const runTest = async () => {
+    const cfg = read();
+    if (!cfg) return;
+    setTest({ kind: "running" });
+    const result = await classifyRemote(cfg, "reunião amanhã às 15h", new Date()).then(
+      (): TestState => ({ kind: "ok" }),
+      (e): TestState => ({ kind: "error", msg: explain(e, def?.kind !== "cloud") }),
+    );
+    setTest((t) => (t?.kind === "running" ? result : t));
+  };
+
+  const removeKey = async () => {
+    try {
+      await invoke("set_ai_key", { url: baseOf(provider, customUrl), key: "" });
+      setKey("");
+      setTest(null);
+      refresh(provider, customUrl, "");
+    } catch (e) {
+      setErrors((x) => ({ ...x, key: `Não deu pra remover a chave: ${String(e)}` }));
+    }
+  };
+
+  useImperativeHandle(ref, () => ({
+    save: async () => {
+      if (!provider) {
+        await setSetting("ai_provider", "");
+        return true;
+      }
+      const cfg = read();
+      if (!cfg) return false;
+      if (cfg.key) {
+        try {
+          await invoke("set_ai_key", { url: cfg.baseUrl, key: cfg.key });
+        } catch (e) {
+          setErrors({ key: `Não deu pra guardar a chave no cofre do sistema: ${String(e)}` });
+          return false;
+        }
+      }
+      await setSetting("ai_url", cfg.baseUrl);
+      await setSetting("ai_model", cfg.model);
+      await setSetting("ai_provider", provider);
+      return true;
+    },
+  }));
+
+  const suggested = (def?.models ?? []).filter((m) => !models.length || models.includes(m));
+
+  const errorProps = (field: Field) => ({
+    "aria-invalid": !!errors[field],
+    "aria-describedby": errors[field] ? `ai-${field}-error` : undefined,
+  });
+  const error = (field: Field) =>
+    errors[field] && (
+      <span className="error" id={`ai-${field}-error`} role="alert">
+        {errors[field]}
+      </span>
+    );
+
+  return (
+    <>
+      <div className="field">
+        <label id="ai-provider-label" htmlFor="ai-provider">
+          Inteligência artificial
+        </label>
+        <Picker
+          id="ai-provider"
+          labelId="ai-provider-label"
+          value={provider}
+          groups={PROVIDERS}
+          icon={(id) => <AiLogo provider={id} />}
+          placeholder="Escolha a IA"
+          empty="Nenhuma IA com esse nome"
+          onChange={choose}
+        />
+        <span className="help">
+          {!provider
+            ? "O Lapso entende as frases sozinho, e nada sai do computador."
+            : def?.kind === "local"
+              ? "O que você escreve vai só para a IA neste endereço."
+              : "O que você escreve é enviado para esta IA, inclusive enquanto digita."}
+        </span>
+      </div>
+
+      {def && def.kind !== "cloud" && (
+        <div className="field">
+          <label htmlFor="ai-url">Endereço</label>
+          <input
+            id="ai-url"
+            type="url"
+            placeholder="http://localhost:1234/v1"
+            value={customUrl}
+            {...errorProps("url")}
+            onChange={(e) => {
+              setCustomUrl(e.target.value);
+              changed("url");
+            }}
+            onBlur={onBlur}
+          />
+          {error("url")}
+        </div>
+      )}
+
+      {def && def.kind !== "local" && (
+        <div className="field">
+          <label htmlFor="ai-key">{def.kind === "custom" ? "Chave (se precisar)" : "Chave"}</label>
+          <div className="field-inline">
+            <input
+              id="ai-key"
+              type="password"
+              autoComplete="off"
+              placeholder={hasKey ? "Salva. Cole outra para trocar" : "Cole a chave aqui"}
+              value={key}
+              {...errorProps("key")}
+              onChange={(e) => {
+                setKey(e.target.value);
+                changed("key");
+              }}
+              onBlur={onBlur}
+            />
+            {hasKey && (
+              <button className="btn" onClick={removeKey}>
+                Remover
+              </button>
+            )}
+          </div>
+          {error("key")}
+          {def.keyPage && !hasKey && (
+            <span className="help">
+              Crie a sua em <span className="selectable">{def.keyPage}</span>. Ela fica no cofre de senhas do sistema.
+            </span>
+          )}
+        </div>
+      )}
+
+      {def && (
+        <div className="field">
+          <label id="ai-model-label" htmlFor="ai-model">
+            Modelo
+          </label>
+          <Picker
+            id="ai-model"
+            labelId="ai-model-label"
+            value={model}
+            groups={[
+              { heading: "Sugeridos", options: asOptions(suggested) },
+              { heading: suggested.length ? "Todos" : undefined, options: asOptions(models.filter((m) => !suggested.includes(m))) },
+            ]}
+            icon={(m) => <AiLogo provider={provider} model={m} />}
+            placeholder="Escolha o modelo"
+            empty={def.kind === "local" ? "Nenhum modelo. O Ollama está aberto?" : "Nenhum modelo encontrado"}
+            allowCustom
+            invalid={!!errors.model}
+            describedBy={errors.model ? "ai-model-error" : undefined}
+            onChange={(m) => {
+              picked.current = true;
+              setModel(m);
+              changed("model");
+            }}
+          />
+          {error("model")}
+          {!errors.model && <span className="help">Os menores são mais rápidos e baratos, e bastam para o Lapso.</span>}
+        </div>
+      )}
+
+      {provider && (
+        <div className="ai-test">
+          <button className="btn" onClick={runTest} disabled={test?.kind === "running"}>
+            Testar
+          </button>
+          <span role="status" className={test?.kind === "error" ? "error" : test?.kind === "ok" ? "ok" : undefined}>
+            {test && (test.kind === "error" ? test.msg : test.kind === "ok" ? "Funcionou" : "Testando…")}
+          </span>
+        </div>
+      )}
+    </>
+  );
+}

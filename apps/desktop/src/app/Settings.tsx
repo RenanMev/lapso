@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
-import { validateApiUrl } from "@lapso/core";
-import { getSetting, setSetting } from "../lib/db";
 import { processQueue } from "../lib/ai";
+import { AiSettings, type AiSettingsHandle } from "./AiSettings";
 import { useDialogFocus } from "./useDialogFocus";
 
 export interface ShortcutStatus {
@@ -33,17 +32,13 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocus(dialogRef);
 
-  const [url, setUrl] = useState("");
-  const [urlError, setUrlError] = useState<string | null>(null);
-  const [token, setToken] = useState("");
+  const ai = useRef<AiSettingsHandle>(null);
   const [autostart, setAutostart] = useState(false);
   const [recording, setRecording] = useState(false);
   const [shortcut, setShortcut] = useState(status?.accelerator ?? "");
   const [shortcutError, setShortcutError] = useState<string | null>(null);
 
   useEffect(() => {
-    getSetting("api_url").then((v) => setUrl(v ?? ""));
-    getSetting("api_token").then((v) => setToken(v ?? ""));
     isEnabled().then(setAutostart).catch(() => setAutostart(false));
   }, []);
 
@@ -65,13 +60,7 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
   };
 
   const save = async () => {
-    const result = validateApiUrl(url);
-    if (!result.ok) {
-      setUrlError(result.error);
-      return;
-    }
-    await setSetting("api_url", result.value);
-    await setSetting("api_token", token.trim());
+    if (!(await ai.current?.save())) return;
     try {
       if (autostart) await enable();
       else await disable();
@@ -118,28 +107,7 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
           )}
         </div>
 
-        <div className="field">
-          <label htmlFor="api-url">Servidor do Lapso (IA)</label>
-          <input
-            id="api-url"
-            type="url"
-            placeholder="http://127.0.0.1:8787"
-            value={url}
-            aria-invalid={!!urlError}
-            aria-describedby={urlError ? "api-url-error" : undefined}
-            onChange={(e) => {
-              setUrl(e.target.value);
-              setUrlError(null);
-            }}
-          />
-          {urlError && <span className="error" id="api-url-error" role="alert">{urlError}</span>}
-          <span className="help">Vazio: só o parser local, sem IA. O texto só sai do computador para este servidor.</span>
-        </div>
-
-        <div className="field">
-          <label htmlFor="api-token">Token do servidor</label>
-          <input id="api-token" type="password" value={token} onChange={(e) => setToken(e.target.value)} />
-        </div>
+        <AiSettings ref={ai} />
 
         <label className="check-field">
           <input type="checkbox" checked={autostart} onChange={(e) => setAutostart(e.target.checked)} />

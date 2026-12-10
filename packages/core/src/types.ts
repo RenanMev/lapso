@@ -11,7 +11,7 @@ export const LOW_CONFIDENCE = 0.6;
 
 /**
  * Um item extraído de um texto livre. É o formato que o parser local e a IA
- * devolvem, e o mesmo que o servidor valida com zod.
+ * devolvem, validado com zod.
  */
 export const parsedItemSchema = z.object({
   type: z.enum(ITEM_TYPES),
@@ -39,7 +39,6 @@ export type ClassifyRequest = z.infer<typeof classifyRequestSchema>;
 export const classifyResponseSchema = z.object({
   items: z.array(parsedItemSchema),
 });
-export type ClassifyResponse = z.infer<typeof classifyResponseSchema>;
 
 export type ItemStatus = "open" | "done" | "discarded";
 

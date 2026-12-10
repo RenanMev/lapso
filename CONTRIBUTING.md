@@ -21,7 +21,7 @@ Comente na issue que vai pegar, para ninguém fazer o mesmo trabalho. Para algo 
 
 ### Preparar
 
-Siga [Como rodar](README.md#como-rodar). Não precisa de servidor nem de credencial para trabalhar no app ou no parser.
+Siga [Como rodar](README.md#como-rodar). Não precisa de nenhuma chave para trabalhar no app ou no parser.
 
 > [!WARNING]
 > O app em desenvolvimento usa o mesmo banco do app instalado. Se você já usa o Lapso, teste com cuidado.
@@ -36,7 +36,8 @@ Siga [Como rodar](README.md#como-rodar). Não precisa de servidor nem de credenc
 | Barra de captura | `apps/desktop/src/capture` |
 | Banco, ações e desfazer | `apps/desktop/src/lib` |
 | Janelas, bandeja e atalho global | `apps/desktop/src-tauri/src` |
-| Servidor da IA | `apps/api/src` |
+| IAs disponíveis e o que pedimos a elas | `packages/core/src/ai.ts` |
+| Tela de escolha da IA | `apps/desktop/src/app/AiSettings.tsx` |
 
 ### Antes de enviar
 
