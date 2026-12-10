@@ -2,19 +2,31 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { tinykeys } from "tinykeys";
-import { formatDayLong, toHHMM, toISODate, type Area, type Item } from "@lapso/core";
+import { daysBetween, formatDayLong, fromISODate, toISODate, type Area, type Item } from "@lapso/core";
 import * as actions from "../lib/actions";
 import { processQueue } from "../lib/ai";
 import { loadItems, onChanged } from "../lib/db";
 import { buildView, inboxCount, navigable, pickTarget, type View } from "../lib/views";
-import { FocusCard } from "./FocusCard";
+import { Icon } from "./Icon";
 import { ItemRow } from "./ItemRow";
 import { Palette, viewActions, type PaletteAction } from "./Palette";
 import { Settings, type ShortcutStatus } from "./Settings";
 import { Sidebar } from "./Sidebar";
+import { StatusBar } from "./StatusBar";
+import { TitleBar } from "./TitleBar";
 
 const TITLES: Record<View, string> = { today: "Hoje", inbox: "Inbox", upcoming: "Próximos", notes: "Notas" };
 const AI_POLL_MS = 30_000;
+
+/** "quinta, 10 dez". */
+const dayText = (date: string) => formatDayLong(date).toLowerCase().replace(" de ", " ");
+
+/** "Amanhã · sex 11" ou "sáb 12". */
+function dayHeading(date: string, today: string): string {
+  const d = fromISODate(date);
+  const short = `${d.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")} ${d.getDate()}`;
+  return daysBetween(today, date) === 1 ? `Amanhã · ${short}` : short;
+}
 
 function useNow(intervalMs = 15_000): Date {
   const [now, setNow] = useState(() => new Date());
@@ -79,15 +91,7 @@ export function App() {
   const nav = useMemo(() => navigable(model, collapsed), [model, collapsed]);
   const selected = nav.find((i) => i.id === selectedId) ?? nav[0] ?? null;
 
-  const counts = useMemo<Record<View, number>>(() => {
-    const t = buildView("today", items, now, area);
-    return {
-      today: (t.focus ? 1 : 0) + t.sections.filter((s) => s.id !== "done").reduce((n, s) => n + s.items.length, 0),
-      inbox: inboxCount(area ? items.filter((i) => i.area === area) : items),
-      upcoming: 0,
-      notes: 0,
-    };
-  }, [items, now, area]);
+  const inbox = useMemo(() => inboxCount(area ? items.filter((i) => i.area === area) : items), [items, area]);
 
   const showToast = useCallback((msg: string, undo = true) => {
     setToast({ msg, undo });
@@ -187,6 +191,7 @@ export function App() {
       // Dentro do app, N duas vezes abre a captura.
       "n n": guard(capture),
       "$mod+z": guard(doUndo),
+      "$mod+,": guard(() => setSettingsOpen(true)),
       "$mod+k": (e) => {
         e.preventDefault();
         setSettingsOpen(false);
@@ -196,25 +201,25 @@ export function App() {
   }, [modal, move, act, selected, view, goTo, capture, doUndo]);
 
   const paletteActions: PaletteAction[] = [
+    { id: "capture", label: "Capturar", icon: "plus", keys: "N N", group: "Geral", run: capture },
+    { id: "undo", label: "Desfazer", icon: "undo", keys: "Ctrl Z", group: "Geral", run: doUndo },
+    ...viewActions(goTo),
     ...(selected
       ? ([
-          { id: "done", label: selected.status === "done" ? "Reabrir" : "Concluir", keys: "X", run: () => act(actions.toggleDone) },
-          { id: "defer", label: "Adiar pra amanhã", keys: "D", run: () => act(actions.deferToTomorrow) },
-          { id: "today", label: "Trazer pra hoje", keys: "T", run: () => act(actions.bringToToday) },
-          { id: "edit", label: "Editar título", keys: "E", run: () => setEditingId(selected.id) },
           ...(selected.inInbox
-            ? [{ id: "accept", label: "Aceitar sugestão", keys: "↵", run: () => act(actions.acceptSuggestion) }]
+            ? [{ id: "accept", label: "Aceitar sugestão", icon: "corner", keys: "↵", run: () => act(actions.acceptSuggestion) }]
             : []),
-          { id: "discard", label: selected.inInbox ? "Descartar" : "Excluir", keys: selected.inInbox ? "⌫" : "Del", run: () => act(actions.discard) },
-        ] as const).map((a) => ({ ...a, group: "Item selecionado" as const }))
+          { id: "done", label: selected.status === "done" ? "Reabrir" : "Concluir", icon: "check", keys: "X", run: () => act(actions.toggleDone) },
+          { id: "defer", label: "Adiar pra amanhã", icon: "next", keys: "D", run: () => act(actions.deferToTomorrow) },
+          { id: "today", label: "Trazer pra hoje", icon: "sun", keys: "T", run: () => act(actions.bringToToday) },
+          { id: "edit", label: "Editar título", icon: "note", keys: "E", run: () => setEditingId(selected.id) },
+          { id: "discard", label: selected.inInbox ? "Descartar" : "Excluir", icon: "trash", keys: selected.inInbox ? "⌫" : "Del", run: () => act(actions.discard) },
+        ] as const).map((a) => ({ ...a, group: "Item" }) as PaletteAction)
       : []),
-    ...viewActions(goTo),
-    { id: "capture", label: "Capturar", keys: "N N", group: "App", run: capture },
-    { id: "undo", label: "Desfazer", keys: "Ctrl Z", group: "App", run: doUndo },
-    { id: "settings", label: "Configurações", group: "App", run: () => setSettingsOpen(true) },
+    { id: "settings", label: "Ajustes", icon: "cog", keys: "Ctrl ,", group: "Ajustes", run: () => setSettingsOpen(true) },
   ];
 
-  const shortcutKeys = (shortcut?.accelerator ?? "Ctrl+Alt+N").replace(/\+/g, " ");
+  const shortcutKeys = (shortcut?.accelerator ?? "Ctrl+Alt+N").replace(/\+/g, " + ");
   const shortcutProblem = shortcut && (!shortcut.registered || shortcut.wayland);
 
   const rowProps = (item: Item) => ({
@@ -233,134 +238,140 @@ export function App() {
     onCancelEdit: () => setEditingId(null),
   });
 
+  const subtitle = { today: dayText(today), inbox: "incertos ou sem data", upcoming: "7 dias", notes: "ideias e anotações" }[view];
+  const openPalette = () => {
+    setSettingsOpen(false);
+    setPaletteOpen(true);
+  };
   const empty = !model.focus && model.sections.every((s) => s.items.length === 0);
 
   return (
-    <div className="app">
-      <Sidebar
-        view={view}
-        area={area}
-        counts={counts}
-        shortcut={shortcutKeys}
-        onView={goTo}
-        onArea={(nextArea) => {
-          if (nextArea !== area) setRevealedId(undefined);
-          setArea(nextArea);
-        }}
-        onCapture={capture}
-        onSettings={() => setSettingsOpen(true)}
-      />
-      <main className="main">
-        {shortcutProblem && (
-          <div className="banner" role="alert">
-            {!shortcut.registered ? (
-              <>
-                O atalho <span className="mono">{shortcut.accelerator}</span> não pôde ser registrado
-                {shortcut.error ? ` (${shortcut.error})` : ""}. Troque em Configurações
-                {shortcut.wayland ? <> ou ligue <code>lapso --capture</code> a um atalho do sistema</> : null}.
-              </>
-            ) : (
-              <>
-                No Wayland o atalho global pode não disparar com outros apps em foco. Se acontecer, crie um atalho do
-                sistema que rode <code>lapso --capture</code>.
-              </>
-            )}
-          </div>
-        )}
-        <header className="header">
-          <h1>{TITLES[view]}</h1>
-          {view === "today" && <span className="sub">{formatDayLong(today)}</span>}
-          {area && <span className="chip">{area}</span>}
-          <span className="clock mono">{toHHMM(now)}</span>
-        </header>
-        {/* Vazio não é lista: sem listbox, o CTA não fica dentro de um papel que só aceita opções. */}
-        <div className="content" role={empty ? undefined : "listbox"} aria-label={empty ? undefined : TITLES[view]}>
-          {model.focus && (
-            <FocusCard
-              focus={model.focus}
-              now={now}
-              selected={selected?.id === model.focus.item.id}
-              onSelect={() => setSelectedId(model.focus!.item.id)}
-            />
-          )}
-          {model.sections.map((s) => {
-            if (!s.items.length) return null;
-            const isCollapsed = s.collapsible && collapsed.has(s.id);
-            const year = s.id.slice(0, 4);
-            const title = view === "upcoming"
-              ? formatDayLong(s.id) + (s.revealed && year !== today.slice(0, 4) ? ` de ${year}` : "")
-              : s.title;
-            return (
-              <section key={s.id}>
-                {title &&
-                  (s.collapsible ? (
-                    <button
-                      className="section-title"
-                      onClick={() =>
-                        setCollapsed((c) => {
-                          const n = new Set(c);
-                          n.has(s.id) ? n.delete(s.id) : n.add(s.id);
-                          return n;
-                        })
-                      }
-                      aria-expanded={!isCollapsed}
-                    >
-                      {isCollapsed ? "▸" : "▾"} {title} <span className="n">{s.items.length}</span>
-                    </button>
-                  ) : (
-                    <div className="section-title">
-                      {title} <span className="n">{s.items.length}</span>
-                      {s.revealed && <span className="search-reveal">Aberto pela busca · além de 7 dias</span>}
-                    </div>
-                  ))}
-                {!isCollapsed && s.items.map((item) => <ItemRow key={item.id} {...rowProps(item)} />)}
-              </section>
-            );
-          })}
-          {empty && (
-            <div className="empty">
-              {view === "today" ? (
+    <div className="win">
+      <TitleBar />
+      <div className="app">
+        <Sidebar
+          view={view}
+          area={area}
+          inboxCount={inbox}
+          onView={goTo}
+          onArea={(nextArea) => {
+            if (nextArea !== area) setRevealedId(undefined);
+            setArea(nextArea);
+          }}
+          onPalette={openPalette}
+          onSettings={() => setSettingsOpen(true)}
+        />
+        <main className="main">
+          {shortcutProblem && (
+            <div className="banner" role="alert">
+              {!shortcut.registered ? (
                 <>
-                  Nada pra hoje.
-                  <button className="btn empty-action" onClick={capture}>
-                    Capturar
-                    <span className="keys">
-                      <kbd>N</kbd>
-                      <kbd>N</kbd>
-                    </span>
-                  </button>
+                  O atalho <span className="mono">{shortcut.accelerator}</span> não pôde ser registrado
+                  {shortcut.error ? ` (${shortcut.error})` : ""}. Troque em Ajustes
+                  {shortcut.wayland ? <> ou ligue <code>lapso --capture</code> a um atalho do sistema</> : null}.
                 </>
               ) : (
-                EMPTY[view]
+                <>
+                  No Wayland o atalho global pode não disparar com outros apps em foco. Se acontecer, crie um atalho do
+                  sistema que rode <code>lapso --capture</code>.
+                </>
               )}
             </div>
           )}
-        </div>
-      </main>
+          <header className="mh">
+            <h1>{TITLES[view]}</h1>
+            <span className="sub">{[subtitle, area].filter(Boolean).join(" · ")}</span>
+          </header>
+          {/* Vazio não é lista: sem listbox, o CTA não fica dentro de um papel que só aceita opções. */}
+          <div className="list" role={empty ? undefined : "listbox"} aria-label={empty ? undefined : TITLES[view]}>
+            {model.focus && (
+              <section>
+                <div className="gl">{model.focus.kind === "current" ? "Agora" : "Próximo"}</div>
+                <ItemRow {...rowProps(model.focus.item)} focus={model.focus} />
+              </section>
+            )}
+            {model.sections.map((s) => {
+              if (!s.items.length) return null;
+              const isCollapsed = s.collapsible && collapsed.has(s.id);
+              const year = s.id.slice(0, 4);
+              const title = view === "upcoming"
+                ? s.revealed
+                  ? dayText(s.id) + (year !== today.slice(0, 4) ? ` ${year}` : "")
+                  : dayHeading(s.id, today)
+                : s.title;
+              return (
+                <section key={s.id}>
+                  {title &&
+                    (s.collapsible ? (
+                      <button
+                        className="gl click"
+                        onClick={() =>
+                          setCollapsed((c) => {
+                            const n = new Set(c);
+                            n.has(s.id) ? n.delete(s.id) : n.add(s.id);
+                            return n;
+                          })
+                        }
+                        aria-expanded={!isCollapsed}
+                      >
+                        {isCollapsed ? "▸" : "▾"} {s.items.length} {s.items.length === 1 ? "concluída" : "concluídas"}
+                      </button>
+                    ) : (
+                      <div className="gl">
+                        {title}
+                        {s.revealed && <span className="search-reveal">Aberto pela busca · além de 7 dias</span>}
+                      </div>
+                    ))}
+                  {!isCollapsed && s.items.map((item) => <ItemRow key={item.id} {...rowProps(item)} />)}
+                </section>
+              );
+            })}
+            {empty && (
+              <div className="empty">
+                {view === "today" ? (
+                  <>
+                    Nada pra hoje.
+                    <button className="ghost empty-action" onClick={capture}>
+                      Capturar
+                      <span className="k">N N</span>
+                    </button>
+                  </>
+                ) : (
+                  EMPTY[view]
+                )}
+              </div>
+            )}
+          </div>
+          {paletteOpen && (
+            <Palette
+              actions={paletteActions}
+              items={items.filter((i) => i.status === "open")}
+              onClose={() => setPaletteOpen(false)}
+              onPickItem={(i) => {
+                const target = pickTarget(i, today);
+                setView(target.view);
+                setRevealedId(target.revealedId);
+                setArea(null);
+                setSelectedId(i.id);
+              }}
+            />
+          )}
+        </main>
+      </div>
+      <StatusBar shortcut={shortcutKeys} onCapture={capture} onPalette={openPalette} />
 
-      {paletteOpen && (
-        <Palette
-          actions={paletteActions}
-          items={items.filter((i) => i.status === "open")}
-          onClose={() => setPaletteOpen(false)}
-          onPickItem={(i) => {
-            const target = pickTarget(i, today);
-            setView(target.view);
-            setRevealedId(target.revealedId);
-            setArea(null);
-            setSelectedId(i.id);
-          }}
-        />
-      )}
       {settingsOpen && <Settings status={shortcut} onClose={() => setSettingsOpen(false)} />}
       {toast && (
-        <div className="toast" role="status">
-          {toast.msg}
+        <div className="pill toast" role="status">
           {toast.undo && (
-            <span className="undo">
-              <kbd>Ctrl</kbd> <kbd>Z</kbd> desfaz
+            <span className="ck">
+              <Icon name="check" />
             </span>
           )}
+          <span>
+            {toast.msg}
+            {toast.undo && <span className="m"> · Ctrl Z desfaz</span>}
+          </span>
         </div>
       )}
     </div>

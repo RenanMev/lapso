@@ -13,10 +13,12 @@ import {
   toISODate,
   type ParsedItem,
 } from "@lapso/core";
+import { Icon } from "../app/Icon";
 import { classifyRemote, getAiConfig, type AiConfig } from "../lib/ai";
 import { notifyChanged, saveCapture, saveRawToInbox } from "../lib/db";
 
-const WIDTH = 720;
+/** Igual à largura da janela `capture` no tauri.conf.json: a barra tem 620 e o resto é a sombra. */
+const WIDTH = 668;
 const CONFIRM_MS = 700;
 /** Pausa na digitação antes de pedir a prévia da IA. */
 const AI_DEBOUNCE_MS = 550;
@@ -34,16 +36,23 @@ function when(item: ParsedItem, today: string): string {
   return parts.join(" · ");
 }
 
-function destinationText(item: ParsedItem, today: string): { label: string; inbox: boolean } {
+interface Saved {
+  title: string;
+  detail: string;
+  /** Quantos itens além do primeiro. */
+  more: number;
+}
+
+function destinationText(item: ParsedItem, today: string): string {
   const dest = destinationFor(item, today);
-  if (dest !== "inbox") return { label: DESTINATION_LABEL[dest], inbox: false };
+  if (dest !== "inbox") return DESTINATION_LABEL[dest];
   const why = item.confidence < LOW_CONFIDENCE ? "incerto" : "sem data";
-  return { label: `Inbox · ${why}`, inbox: true };
+  return `Inbox · ${why}`;
 }
 
 export function Capture() {
   const [text, setText] = useState("");
-  const [saved, setSaved] = useState<string | null>(null);
+  const [saved, setSaved] = useState<Saved | null>(null);
   const [saveError, setSaveError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [ai, setAi] = useState<AiPreview | null>(null);
@@ -164,12 +173,18 @@ export function Capture() {
       savingRef.current = true;
       setSaving(true);
       setSaveError(false);
-      let confirmation = "Salvo no Inbox";
+      let confirmation: Saved = { title: "Salvo no Inbox", detail: "· sem IA", more: 0 };
       try {
         if (useAi && preview.length > 0) {
           const items = await saveCapture(trimmed, preview, aiFresh ? "done" : cfg ? "pending" : "skipped");
           if (!items.length) throw new Error("Nenhum item foi salvo");
-          confirmation = items.length === 1 ? "Salvo" : `${items.length} itens salvos`;
+          const first = preview[0]!;
+          const time = when(first, today);
+          confirmation = {
+            title: first.title,
+            detail: `${time && `· ${time} `}→ ${destinationText(first, today)}`,
+            more: items.length - 1,
+          };
         } else {
           await saveRawToInbox(trimmed);
         }
@@ -188,7 +203,7 @@ export function Capture() {
         if (generation === generationRef.current) close();
       }, CONFIRM_MS);
     },
-    [trimmed, preview, aiFresh, cfg, close],
+    [trimmed, preview, today, aiFresh, cfg, close],
   );
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -203,25 +218,33 @@ export function Capture() {
 
   return (
     <div className="capture">
-      <div className="capture-panel" ref={panelRef}>
+      <div ref={panelRef}>
         {saved !== null ? (
-          <div className="saved" role="status">
-            <span className="check">✓</span>
-            {saved}
+          <div className="pill" role="status">
+            <span className="ck">
+              <Icon name="check" />
+            </span>
+            <span className="msg">
+              {saved.title} <span className="m">{saved.detail}</span>
+            </span>
+            {saved.more > 0 && <span className="m">+{saved.more}</span>}
           </div>
         ) : (
-          <>
-            <div className="capture-input">
-              <span className="caret" aria-hidden />
+          <div className="cap">
+            <div className="cap-in">
+              <div className={`ai-ic${aiLoading ? " busy" : ""}`}>
+                <Icon name="ai" />
+              </div>
               <input
                 ref={inputRef}
+                className="cap-text"
                 value={text}
                 readOnly={saving}
                 onChange={(e) => {
                   if (!savingRef.current) setText(e.target.value);
                 }}
                 onKeyDown={onKeyDown}
-                placeholder="O que você não quer esquecer?"
+                placeholder="O que tá na cabeça?"
                 aria-label="Capturar"
                 spellCheck={false}
                 autoComplete="off"
@@ -233,40 +256,21 @@ export function Capture() {
               </div>
             )}
             {preview.length > 0 && (
-              <div className="preview" aria-live="polite">
-                {preview.map((item, i) => {
-                  const dest = destinationText(item, today);
-                  return (
-                    <div key={i} className={`preview-row t-${item.type}`}>
-                      <span className="dot" />
-                      <span className="preview-type">{TYPE_LABEL[item.type]}</span>
-                      <span className="preview-title">{item.title}</span>
-                      <span className="preview-when mono">{when(item, today)}</span>
-                      <span className={`dest${dest.inbox ? " inbox" : ""}`}>→ {dest.label}</span>
-                    </div>
-                  );
-                })}
+              <div className="cap-body" aria-live="polite">
+                {preview.map((item, i) => (
+                  <div key={i} className={`card t-${item.type}`}>
+                    <span className="dot" role="img" aria-label={TYPE_LABEL[item.type]} title={TYPE_LABEL[item.type]} />
+                    <span className="ti">{item.title}</span>
+                    <span className="sb">{when(item, today)}</span>
+                    <span className="dest">
+                      <Icon name="arrow" />
+                      {destinationText(item, today)}
+                    </span>
+                  </div>
+                ))}
               </div>
             )}
-            <div className="capture-footer">
-              <span>
-                <kbd>↵</kbd> salvar
-              </span>
-              <span>
-                <kbd>Ctrl</kbd> <kbd>↵</kbd> só no Inbox
-              </span>
-              <span>
-                <kbd>Esc</kbd> fechar
-              </span>
-              <span className="spacer" />
-              {trimmed && (
-                <span className={`source${aiFresh ? " ai" : ""}${aiLoading ? " loading" : ""}`}>
-                  <span className="pulse" />
-                  {aiFresh ? "IA" : cfg ? (aiLoading ? "IA analisando" : "prévia local") : "parser local"}
-                </span>
-              )}
-            </div>
-          </>
+          </div>
         )}
       </div>
     </div>

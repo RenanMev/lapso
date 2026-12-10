@@ -96,14 +96,14 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-label="Configurações"
+        aria-label="Ajustes"
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === "Escape" && !recording) onClose();
           e.stopPropagation();
         }}
       >
-        <h2>Configurações</h2>
+        <h2>Ajustes</h2>
 
         <div className="field">
           <label>Atalho de captura</label>

@@ -26,7 +26,7 @@ ant auth login                           # ou defina ANTHROPIC_API_KEY no .env
 pnpm dev:api
 ```
 
-Depois, no app: **Configurações** → servidor `http://127.0.0.1:8787` e o mesmo token do `.env`.
+Depois, no app: **Ajustes** → servidor `http://127.0.0.1:8787` e o mesmo token do `.env`.
 
 Testes e tipos: `pnpm test` e `pnpm typecheck`. Instaladores: `pnpm build` (NSIS/MSI no Windows; AppImage, deb e rpm no Linux).
 
