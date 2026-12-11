@@ -102,6 +102,10 @@ Prefere não escolher? Marque **Escolher o modelo por mim** e adicione uma ou ma
 
 <img src="docs/imagens/modelo-automatico.png" width="400" alt="Ajustes com GPT e Claude ligados, o aviso de que o texto vai para o gpt-6-luna e, se ele falhar, para o claude-haiku-5-5, e a lista do que cada frase usou.">
 
+Com **Conversar e mudar meus itens** ligado, a barra também entende pedidos, como `joga o resto pra amanhã`, `quebra o relatório em passos` ou `tenho algo às 15h?`. A IA consulta os seus itens e mostra o que vai mudar. Desmarque o que não quiser e aperte `Enter`. Nada muda antes disso, e um `Ctrl+Z` no Lapso desfaz tudo de uma vez. `Ctrl+Enter` anota a frase como item, sem perguntar à IA.
+
+<img src="docs/imagens/conversa.png" width="560" alt="Barra de captura com o pedido para jogar o relatório para amanhã, a resposta da IA e duas mudanças marcadas para confirmar.">
+
 Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em texto: Groq, OpenAI, Mistral, OpenRouter, um servidor no seu computador ou outro compatível com a OpenAI. Vem desligada. Depois de ligar, aperte `Ctrl+Alt+M` em qualquer app: a barra abre já ouvindo. Fale por até 2 minutos e aperte de novo. O texto aparece para você conferir antes de salvar. O microfone e o atalho também se trocam ali.
 
 ## Privacidade
@@ -110,6 +114,7 @@ Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em te
 - **Com a IA desligada, o texto não sai da máquina.** Esse é o padrão.
 - **Com a IA ligada, o que você escreve vai para a IA escolhida**, inclusive enquanto digita, para montar a prévia. Com o Ollama no seu computador, nada sai dele.
 - **Com mais de uma IA ligada em "Escolher o modelo por mim"**, o texto vai para a mais barata e, se ela falhar, para a próxima. Por isso, pode chegar a mais de uma empresa.
+- **Com "Conversar e mudar meus itens" ligado**, um pedido leva à IA os títulos, datas e horários dos itens que ela consultar. Vem desligado.
 - `Ctrl+Enter` salva sem esperar a IA, mas a prévia pode já ter sido enviada.
 - **O microfone só liga quando você pede**, e desliga se a barra fechar ou perder o foco. Ao terminar, o áudio vai para o serviço que você escolheu e some do Lapso quando você salva ou fecha a barra. Ele nunca é gravado em disco.
 - A chave da IA fica no cofre de senhas do sistema.
