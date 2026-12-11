@@ -6,6 +6,7 @@
     "dev": "pnpm --filter @lapso/desktop tauri dev",
     "build": "pnpm --filter @lapso/desktop tauri build",
     "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "e2e": "pnpm --filter @lapso/desktop e2e"
   }
 }
