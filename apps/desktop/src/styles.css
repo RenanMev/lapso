@@ -1407,6 +1407,78 @@ body.capture-body {
 }
 
 /* ------------------------------------------------------------------ */
+/* Painel da bandeja                                                  */
+
+.tray {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+}
+
+.tray header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 4px 10px;
+  font-size: 12.5px;
+  color: var(--dim);
+}
+
+.tray h1 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.tray .more {
+  margin-left: auto;
+}
+
+.tray ul {
+  flex: 1;
+  min-height: 0;
+  list-style: none;
+}
+
+.tray .r {
+  grid-template-columns: 42px 18px 1fr;
+  min-height: 38px;
+}
+
+.tray .r:not(.sel):hover {
+  background: none;
+}
+
+.tray-acts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.tray-acts .btn {
+  padding-block: 8px;
+  text-align: center;
+  justify-content: center;
+}
+
+.tray-acts .btn:not(.primary) {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.tray-acts .btn:not(.primary):hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.tray footer {
+  padding-top: 10px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--dim);
+}
+
+/* ------------------------------------------------------------------ */
 /* Linha do tempo                                                     */
 
 .timeline {

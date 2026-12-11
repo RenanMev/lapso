@@ -91,6 +91,7 @@ class Lapso {
         else this.keys.delete(args.url);
         return null;
       case "show_capture":
+      case "show_main":
       case "hide_capture":
       case "set_voice_shortcut":
       case "set_focus_alarm":
@@ -154,7 +155,7 @@ export const aiAnswer = (items: object[]): Answer => ({
   body: JSON.stringify({ choices: [{ message: { content: JSON.stringify({ items }) } }] }),
 });
 
-export const test = base.extend<{ lapso: Lapso; open: (label?: "main" | "capture") => Promise<Page> }>({
+export const test = base.extend<{ lapso: Lapso; open: (label?: "main" | "capture" | "tray") => Promise<Page> }>({
   lapso: async ({}, use) => use(new Lapso()),
   open: async ({ context, lapso }, use) => {
     const errors: unknown[] = [];
@@ -172,7 +173,7 @@ export const test = base.extend<{ lapso: Lapso; open: (label?: "main" | "capture
       page.on("pageerror", (error) => errors.push(error));
       await page.addInitScript(fakeTauri, label);
       await page.goto("/");
-      await expect(label === "main" ? page.getByRole("heading", { level: 1 }) : page.getByLabel("Capturar")).toBeVisible();
+      await expect(label === "capture" ? page.getByLabel("Capturar") : page.getByRole("heading", { level: 1 })).toBeVisible();
       return page;
     });
     expect(errors).toEqual([]);
