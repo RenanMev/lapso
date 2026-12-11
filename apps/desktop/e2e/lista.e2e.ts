@@ -25,6 +25,37 @@ test("aceitar um item do Inbox leva para hoje", async ({ open, lapso }) => {
   await expect.poll(() => lapso.query("SELECT in_inbox, date FROM items")).toEqual([{ in_inbox: 0, date: TODAY }]);
 });
 
+test("o Inbox se esvazia com uma tecla por item, e cada decisão desfaz", async ({ open, lapso }) => {
+  lapso.add({ title: "Marcar o dentista", in_inbox: 1, created_at: "2026-12-10T12:03:00.000Z" });
+  lapso.add({ title: "Ler o contrato", in_inbox: 1, created_at: "2026-12-10T12:02:00.000Z" });
+  lapso.add({ title: "Ideia solta", in_inbox: 1, created_at: "2026-12-10T12:01:00.000Z" });
+  const left = () => lapso.query("SELECT title FROM items WHERE in_inbox = 1 AND status = 'open'").length;
+  const page = await open();
+  await page.keyboard.press("g");
+  await page.keyboard.press("i");
+  const selected = page.getByRole("option", { selected: true });
+
+  await expect(selected).toContainText("Marcar o dentista");
+  await expect(selected).toContainText("sem data");
+  await page.keyboard.press("3");
+  await expect(selected).toContainText("Ler o contrato");
+  await selected.getByRole("button", { name: "Sábado" }).click();
+  await expect(selected).toContainText("Ideia solta");
+  await page.keyboard.press("Backspace");
+  await expect(page.getByText("Inbox zerado")).toBeVisible();
+  expect(lapso.query("SELECT title, date, status FROM items ORDER BY created_at DESC")).toEqual([
+    { title: "Marcar o dentista", date: "2026-12-11", status: "open" },
+    { title: "Ler o contrato", date: "2026-12-12", status: "open" },
+    { title: "Ideia solta", date: null, status: "discarded" },
+  ]);
+
+  for (const expected of [1, 2, 3]) {
+    await page.keyboard.press("Control+z");
+    await expect.poll(left).toBe(expected);
+  }
+  expect(lapso.query("SELECT DISTINCT date FROM items")).toEqual([{ date: null }]);
+});
+
 test("Planejar o dia dá horário ao que foi marcado", async ({ open, lapso }) => {
   lapso.add({ title: "Call com o cliente", type: "event", date: TODAY, time: "14:30", duration_min: 60 });
   lapso.add({ title: "Estudar inglês", date: TODAY, duration_min: 60 });

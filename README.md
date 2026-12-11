@@ -52,7 +52,7 @@ Aperte `F` em um item para trabalhar só nele, com 25 minutos no relógio. Quand
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/imagens/inbox.png" alt="Tela Inbox com três itens sem data."><br><b>Inbox</b>: o que ficou sem data ou incerto espera você decidir.</td>
+    <td width="50%"><img src="docs/imagens/inbox.png" alt="Tela Inbox com três itens sem data. O primeiro está aberto, com as sugestões Hoje às 14:30, Hoje, Amanhã e Sábado."><br><b>Inbox</b>: o que ficou sem data ou incerto espera você decidir, com uma tecla por item.</td>
     <td width="50%"><img src="docs/imagens/proximos.png" alt="Tela Próximos com os compromissos separados por dia."><br><b>Próximos</b>: os próximos sete dias.</td>
   </tr>
   <tr>
@@ -121,7 +121,7 @@ Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em te
 | Adiar para amanhã | `D` |
 | Trazer para hoje | `T` |
 | Editar o título | `E` |
-| No Inbox: aceitar ou descartar | `Enter` ou `Backspace` |
+| No Inbox: escolher quando, aceitar a primeira sugestão ou descartar | `1` a `4`, `Enter` ou `Backspace` |
 | Excluir | `Delete` |
 | Desfazer | `Ctrl+Z` |
 
@@ -160,7 +160,7 @@ packages/core   Parser em português, regras e conversa com a IA
 
 ## O que vem por aí
 
-- **Primeiro:** [Inbox mais rápido](https://github.com/RenanMev/lapso/issues/19), [dias cheios em Próximos](https://github.com/RenanMev/lapso/issues/20) e [painel na bandeja](https://github.com/RenanMev/lapso/issues/21)
+- **Primeiro:** [dias cheios em Próximos](https://github.com/RenanMev/lapso/issues/20) e [painel na bandeja](https://github.com/RenanMev/lapso/issues/21)
 - **Ainda em decisão:** [Google Agenda, Outlook e Notion](https://github.com/RenanMev/lapso/issues/23) e [iPhone](https://github.com/RenanMev/lapso/issues/24)
 
 ## Como contribuir

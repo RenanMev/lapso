@@ -67,13 +67,9 @@ export const startDay = (placed: DayPlan["placed"]) =>
     time: placed.find((p) => p.item.id === i.id)!.time,
   }));
 
-/** Aceitar a sugestão do Inbox. Tarefa sem data vira de hoje: nada fica sem data. */
-export const acceptSuggestion = (i: Item) =>
-  mutate("Sugestão aceita", [i], (x) => ({
-    inInbox: false,
-    date: x.date ?? (x.type === "note" ? null : today()),
-    userEdited: true,
-  }));
+/** Tirar do Inbox com a data escolhida. */
+export const decide = ({ date, time }: Pick<Item, "date" | "time">) => (i: Item) =>
+  mutate("Decidido", [i], () => ({ date, time, inInbox: false, userEdited: true }));
 
 export const discard = (i: Item) => mutate("Descartado", [i], () => ({ status: "discarded" }));
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { TYPE_LABEL, formatDay, formatDuration, toISODate, type Item } from "@lapso/core";
+import { reason, type Suggestion } from "../lib/inbox";
 import { lateText, type Focus, type View } from "../lib/views";
 import { OtherDay } from "./OtherDay";
 
@@ -11,6 +12,8 @@ interface Props {
   /** O item de agora (ou o próximo do dia), com o tempo visível. */
   focus?: Focus;
   behind?: { onToday: () => void; onDay: (date: string) => void; onDrop: () => void };
+  /** O item do Inbox que está sendo decidido. */
+  decide?: { choices: Suggestion[]; onChoose: (choice: Suggestion) => void; onDay: (date: string) => void };
   selected: boolean;
   editing: boolean;
   onSelect: () => void;
@@ -23,14 +26,7 @@ function minutesText(min: number): string {
   return min < 60 ? `${Math.max(1, min)} min` : formatDuration(min);
 }
 
-/** Pra onde o Enter leva um item do Inbox. */
-function suggestion(item: Item, today: string): string {
-  if (item.type === "note") return "Notas";
-  return [item.date ? formatDay(item.date, today) : "hoje", item.time].filter(Boolean).join(" · ");
-}
-
-function hints(item: Item, view: View, today: string): Array<[string, string]> {
-  if (view === "inbox") return [["↵", `aceitar: ${suggestion(item, today)}`], ["E", "editar"], ["⌫", "descartar"]];
+function hints(item: Item, view: View): Array<[string, string]> {
   if (item.status === "done") return [["X", "reabrir"]];
   if (view === "upcoming") return [["X", "concluir"], ["E", "editar"], ["T", "trazer pra hoje"]];
   if (view === "notes") return [["X", "concluir"], ["E", "editar"]];
@@ -42,7 +38,7 @@ function focusText({ kind, start, end }: Focus, now: Date): string {
   return `em ${minutesText(Math.ceil((start.getTime() - now.getTime()) / 60_000))}`;
 }
 
-export function ItemRow({ item, view, now, today, focus, behind, selected, editing, onSelect, onToggle, onRename, onCancelEdit }: Props) {
+export function ItemRow({ item, view, now, today, focus, behind, decide, selected, editing, onSelect, onToggle, onRename, onCancelEdit }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(item.title);
@@ -68,6 +64,7 @@ export function ItemRow({ item, view, now, today, focus, behind, selected, editi
         : item.time;
   const info = [
     item.aiStatus === "pending" && "IA na fila",
+    view === "inbox" && reason(item),
     lateText(item, now),
     focus
       ? focusText(focus, now)
@@ -83,12 +80,13 @@ export function ItemRow({ item, view, now, today, focus, behind, selected, editi
   return (
     <div
       ref={ref}
-      className={`r t-${item.type}${selected ? " sel" : ""}${item.status === "done" ? " done" : ""}${current ? " now" : ""}${behind ? " behind" : ""}`}
+      className={`r t-${item.type}${selected ? " sel" : ""}${item.status === "done" ? " done" : ""}${current ? " now" : ""}${behind ? " behind" : ""}${decide ? " deciding" : ""}`}
       style={current ? ({ "--p": `${progress * 100}%` } as React.CSSProperties) : undefined}
       onMouseDown={onSelect}
       // Só movimento de verdade: a lista rolando sob o mouse parado não muda a seleção.
       onMouseMove={(e) => {
-        if (!selected && !editing && (e.movementX || e.movementY)) onSelect();
+        // No Inbox o selecionado cresce, e a lista pularia sob o mouse: lá, só o clique seleciona.
+        if (view !== "inbox" && !selected && !editing && (e.movementX || e.movementY)) onSelect();
       }}
       role="option"
       aria-selected={selected}
@@ -140,9 +138,9 @@ export function ItemRow({ item, view, now, today, focus, behind, selected, editi
               Deixar pra lá
             </button>
           </span>
-        ) : (
+        ) : view === "inbox" ? null : (
           <span className="hint">
-            {hints(item, view, today).map(([k, label]) => (
+            {hints(item, view).map(([k, label]) => (
               <span key={k}>
                 <span className="k">{k}</span>
                 {label}
@@ -151,6 +149,21 @@ export function ItemRow({ item, view, now, today, focus, behind, selected, editi
           </span>
         )}
       </span>
+      {decide && (
+        <div className="decide">
+          {decide.choices.map((choice, n) => (
+            <button key={choice.label} className={n ? "btn" : "btn primary"} onClick={() => decide.onChoose(choice)}>
+              {choice.label} <span className="k">{n + 1}</span>
+            </button>
+          ))}
+          {item.type !== "note" && <OtherDay today={today} onPick={decide.onDay} />}
+          <span className="keys">
+            <span className="k">↵</span> aceitar
+            <span className="k">E</span> editar
+            <span className="k">⌫</span> descartar
+          </span>
+        </div>
+      )}
     </div>
   );
 }

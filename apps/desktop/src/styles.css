@@ -909,7 +909,74 @@ body.capture-body {
   background: none;
 }
 
-.r:has(:popover-open) .meta {
+.r.deciding {
+  margin-block: 4px;
+  padding-block: 12px 14px;
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: 0 0 0 1px var(--line) inset;
+}
+
+.r.deciding .meta {
+  display: flex;
+}
+
+.r.deciding > .ti {
+  font-size: 16px;
+  font-weight: 500;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.decide {
+  grid-column: 3 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.decide .btn {
+  border-radius: 99px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.decide .btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.decide .btn.primary {
+  color: #0b0b0d;
+  background: var(--text);
+}
+
+.decide .btn .k {
+  color: var(--muted);
+}
+
+.decide .btn.primary .k {
+  color: #55555e;
+}
+
+.decide .keys {
+  display: flex;
+  gap: 5px;
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.decide .keys .k {
+  color: var(--muted);
+}
+
+.decide .keys .k:not(:first-child) {
+  margin-left: 8px;
+}
+
+.r:has(:popover-open):not(.deciding) .meta {
   display: none;
 }
 
