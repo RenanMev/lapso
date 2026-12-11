@@ -20,20 +20,20 @@ it("não envia a prévia se o sinal já foi cancelado", async () => {
   expect(invokeAi).not.toHaveBeenCalled();
 });
 
-it("não tenta outro formato quando a resposta chega após o cancelamento", async () => {
+it.each(["o pedido é interrompido", "a resposta chega depois"])("cancelar não tenta outro formato quando %s", async (outcome) => {
   let respond!: (value: { status: number; body: string }) => void;
-  invokeAi.mockImplementationOnce(() => new Promise((resolve) => {
+  let fail!: (reason: string) => void;
+  invokeAi.mockImplementationOnce(() => new Promise((resolve, reject) => {
     respond = resolve;
+    fail = reject;
   }));
 
   const controller = new AbortController();
   const preview = classifyRemote(target, "comprar pão", now, controller.signal);
-  expect(invokeAi).toHaveBeenCalledTimes(1);
-
   controller.abort();
-  await expect(preview).rejects.toMatchObject({ name: "AbortError" });
+  if (outcome === "o pedido é interrompido") fail("cancelled");
+  else respond({ status: 400, body: "{}" });
 
-  respond({ status: 400, body: "{}" });
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(invokeAi).toHaveBeenCalledTimes(1);
+  await expect(preview).rejects.toMatchObject({ name: "AbortError" });
+  expect(invokeAi.mock.calls.map(([command]) => command)).toEqual(["ai_request", "cancel_ai_request"]);
 });

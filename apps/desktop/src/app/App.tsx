@@ -5,6 +5,7 @@ import { tinykeys } from "tinykeys";
 import { daysBetween, formatDayLong, fromISODate, toISODate, type Area, type Item } from "@lapso/core";
 import * as actions from "../lib/actions";
 import { processQueue } from "../lib/ai";
+import { syncVoiceShortcut } from "../lib/audio";
 import { loadItems, onChanged } from "../lib/db";
 import type { DayPlan } from "../lib/plan";
 import { buildView, inboxCount, navigable, pickTarget, type View } from "../lib/views";
@@ -73,6 +74,7 @@ export function App() {
   useEffect(() => {
     reload();
     processQueue();
+    syncVoiceShortcut().catch((e) => console.warn("Atalho de voz indisponível", e));
     const unChanged = onChanged(() => {
       reload();
       processQueue();

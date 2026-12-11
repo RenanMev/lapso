@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   AI_PROVIDERS,
   AUDIO_PROVIDERS,
+  AiHttpError,
   ClassifyError,
   classifyWithAi,
   listAiModels,
@@ -20,38 +21,58 @@ export async function getAiSettings(id: "ai" | "audio" = "ai"): Promise<AiTarget
   return { provider: known?.id ?? "", model: model ?? "", baseUrl: baseUrl ?? "" };
 }
 
-export async function getAiConfig(): Promise<AiConfig | null> {
-  const { provider, model, baseUrl } = await getAiSettings();
+export async function getAiConfig(id?: "ai" | "audio"): Promise<AiConfig | null> {
+  const { provider, model, baseUrl } = await getAiSettings(id);
   return provider && model && baseUrl ? { provider, model, baseUrl } : null;
 }
 
 export class AiOffline extends Error {}
+export class AiSlow extends Error {}
+
+export function explainAi(e: unknown, local: boolean): string {
+  if (e instanceof AiOffline) {
+    return local ? "Não achei a IA neste endereço. Ela está aberta?" : "Não deu pra falar com a IA. Confira a internet.";
+  }
+  if (e instanceof AiSlow) return "A IA demorou demais para responder. Tente de novo.";
+  if (e instanceof ClassifyError) return "Este modelo não respondeu como o Lapso precisa. Tente outro.";
+  if (e instanceof AiHttpError) {
+    if (e.status === 401 || e.status === 403) return "A chave não foi aceita.";
+    if (e.status === 402) return "A conta nessa IA está sem crédito.";
+    if (e.status === 404) return "Modelo ou endereço não encontrado.";
+    if (e.status === 429) return "Essa IA recusou por limite de uso ou falta de crédito.";
+    if (e.status < 500) return "A IA recusou o pedido. Confira a chave e o modelo.";
+  }
+  return "A IA respondeu com erro. Tente de novo daqui a pouco.";
+}
+
+export async function request(command: string, req: object, signal?: AbortSignal): Promise<{ status: number; body: string }> {
+  signal?.throwIfAborted();
+  const id = crypto.randomUUID();
+  const cancel = () => void invoke("cancel_ai_request", { id });
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    return await invoke(command, { req: { ...req, id } });
+  } catch (e) {
+    signal?.throwIfAborted();
+    throw e === "timeout" ? new AiSlow() : new AiOffline(String(e));
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+  }
+}
 
 export const aiHttp =
   (key?: string, signal?: AbortSignal): AiHttp =>
-  async (req) => {
-    signal?.throwIfAborted();
-    const request = invoke<Awaited<ReturnType<AiHttp>>>("ai_request", { req: { ...req, key } }).catch((e: unknown) => {
-      throw new AiOffline(String(e));
-    });
-    if (!signal) return request;
-
-    return new Promise((resolve, reject) => {
-      const abort = () => reject(signal.reason);
-      signal.addEventListener("abort", abort, { once: true });
-      void request.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
-    });
-  };
+  (req) =>
+    request("ai_request", { ...req, key }, signal);
 
 export const listModels = (target: Omit<AiTarget, "model">, key?: string) => listAiModels(aiHttp(key), target);
 
-export function classifyRemote(cfg: AiConfig, text: string, at: Date, signal?: AbortSignal): Promise<ParsedItem[]> {
-  return classifyWithAi(aiHttp(cfg.key, signal), cfg, {
+export const classifyRemote = (cfg: AiConfig, text: string, at: Date, signal?: AbortSignal): Promise<ParsedItem[]> =>
+  classifyWithAi(aiHttp(cfg.key, signal), cfg, {
     text,
     now: toLocalStamp(at),
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   });
-}
 
 // ---------------------------------------------------------------------------
 // Status mostrado na barra lateral

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fromISODate, toISODate } from "./dates";
 import {
   AREAS,
   ITEM_TYPES,
@@ -9,7 +10,7 @@ import {
 } from "./types";
 
 const AI_SYSTEM = `Você é o classificador do Lapso, um app de captura rápida para pessoas com TDAH.
-A pessoa escreveu às pressas, do jeito que veio. Transforme o texto em um ou mais itens.
+A pessoa escreveu ou falou às pressas, do jeito que veio. Transforme o texto em um ou mais itens.
 
 Tipos:
 - task: algo a fazer ("pagar boleto", "mandar proposta").
@@ -25,6 +26,7 @@ Regras:
 - durationMin: só se o texto disser, ou 60 para evento com hora sem duração. Caso contrário null.
 - area: trabalho, pessoal ou casa quando der pra inferir; senão null.
 - confidence: de 0 a 1, o quanto você tem certeza do tipo e da data. Use menos de 0.6 quando o texto for ambíguo, curto demais ou quando você precisou chutar.
+- Se a pessoa se corrigir ("amanhã, não, é hoje"), vale só a versão corrigida. A correção não vira outro item.
 Nunca invente datas, horas ou detalhes que o texto não sugere.`;
 
 function aiUserPrompt(req: ClassifyRequest): string {
@@ -33,15 +35,15 @@ function aiUserPrompt(req: ClassifyRequest): string {
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const TIME_RE = /^([01]?\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
 
 export function sanitize(items: ParsedItem[]): ParsedItem[] {
   return items
     .map((it) => ({
       ...it,
       title: it.title.trim(),
-      date: it.date && DATE_RE.test(it.date) ? it.date : null,
-      time: it.time && TIME_RE.test(it.time) ? it.time : null,
+      date: it.date && DATE_RE.test(it.date) && toISODate(fromISODate(it.date)) === it.date ? it.date : null,
+      time: it.time && TIME_RE.test(it.time) ? it.time.replace(/^\d:/, "0$&").slice(0, 5) : null,
       durationMin: it.durationMin && it.durationMin > 0 && it.durationMin <= 24 * 60 ? it.durationMin : null,
       confidence: Math.max(0, Math.min(1, it.confidence)),
     }))
@@ -248,7 +250,7 @@ export async function classifyWithAi(http: AiHttp, t: AiTarget, req: ClassifyReq
     if (res.status !== 200) throw new AiHttpError(res.status);
     knownFormat.set(cacheKey, i);
     const text = isAnthropic(t) ? anthropicText(json(res.body)) : openAiText(json(res.body));
-    return sanitize(parseAiItems(text));
+    return sanitize(parseAiItems(text)).map((it) => (it.time ? { ...it, date: it.date ?? req.now.slice(0, 10) } : it));
   }
 }
 

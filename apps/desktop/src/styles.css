@@ -30,6 +30,10 @@ body,
   height: 100%;
 }
 
+::selection {
+  background: rgba(255, 255, 255, 0.2);
+}
+
 body {
   font-family: var(--sans);
   font-size: 14px;
@@ -56,7 +60,8 @@ body {
 }
 
 button,
-input {
+input,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -67,7 +72,8 @@ button {
   text-align: left;
 }
 
-input {
+input,
+textarea {
   user-select: text;
 }
 
@@ -241,8 +247,11 @@ body.capture-body {
 }
 
 .ai-ic.busy {
-  animation: spin 1.2s linear infinite;
   color: var(--text);
+}
+
+.ai-ic.busy svg {
+  animation: spin 1.2s linear infinite;
 }
 
 .cap-text {
@@ -256,13 +265,105 @@ body.capture-body {
   background: none;
   border: 0;
   outline: 0;
+  line-height: 1.5;
+  resize: none;
+  field-sizing: content;
+  max-height: 6lh;
 }
 
 .cap-text::placeholder {
   color: var(--muted);
 }
 
+.cap-mic {
+  display: grid;
+  place-items: center;
+  height: 28px;
+  min-width: 28px;
+  border-radius: 8px;
+  color: var(--muted);
+  flex: none;
+}
+
+.cap-mic:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.cap-mic:disabled {
+  opacity: 0.5;
+}
+
+.cap-mic.on {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--text);
+}
+
+.wave {
+  display: block;
+  width: calc(100% - 36px);
+  height: 44px;
+  margin: 0 18px 14px;
+  animation: fade 0.25s ease-out;
+}
+
+.cap-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 6px 18px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.cap-foot .state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cap-foot .state svg {
+  width: 13px;
+  height: 13px;
+  color: var(--ok);
+}
+
+.cap-foot button {
+  flex: none;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cap-foot .rec {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: breathe 1.8s ease-in-out infinite;
+}
+
+.cap-foot .clock {
+  font-variant-numeric: tabular-nums;
+}
+
+.cap-foot .keys {
+  display: flex;
+  gap: 14px;
+  margin-left: auto;
+  flex: none;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+
 .cap-body {
+  position: relative;
+  overflow: hidden;
   border-top: 1px solid var(--line);
   padding: 8px;
   display: flex;
@@ -277,6 +378,62 @@ body.capture-body {
   padding: 9px 10px;
   border-radius: 9px;
   animation: slideIn 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.card.wait {
+  gap: 10px;
+  min-height: 39px;
+}
+
+.card.wait::before,
+.card.wait::after {
+  content: "";
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.card.wait::before {
+  width: 8px;
+}
+
+.card.wait::after {
+  width: 42%;
+}
+
+.card.wait:nth-child(even)::after {
+  width: 30%;
+}
+
+.card.refined {
+  animation: settle 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes settle {
+  from {
+    opacity: 0.25;
+    filter: blur(5px);
+    background: color-mix(in srgb, var(--c) 22%, transparent);
+  }
+}
+
+.cap-body.reading::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 25%, rgba(255, 255, 255, 0.8) 50%, transparent 75%) 0 0 / 100% 1px no-repeat,
+    linear-gradient(100deg, transparent 25%, rgba(255, 255, 255, 0.13) 50%, transparent 75%);
+  animation: sweep 1.4s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
 }
 
 .card:first-child {
@@ -1407,5 +1564,9 @@ body.capture-body {
   * {
     animation: none !important;
     transition: none !important;
+  }
+
+  .cap-body.reading::after {
+    content: none;
   }
 }

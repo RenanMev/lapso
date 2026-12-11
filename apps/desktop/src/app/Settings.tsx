@@ -2,7 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { processQueue } from "../lib/ai";
+import { DEFAULT_VOICE_SHORTCUT, getVoiceSettings, syncVoiceShortcut } from "../lib/audio";
+import { setSetting } from "../lib/db";
+import { conflictsWithTyping } from "../lib/shortcut";
 import { AUDIO_AI, AiSettings, TEXT_AI, type AiSettingsHandle } from "./AiSettings";
+import { Icon } from "./Icon";
+import { Picker } from "./Picker";
+import { ShortcutField } from "./ShortcutField";
 import { useDialogFocus } from "./useDialogFocus";
 
 export interface ShortcutStatus {
@@ -12,22 +18,6 @@ export interface ShortcutStatus {
   wayland: boolean;
 }
 
-const KEY_NAMES: Record<string, string> = { Space: "Space", Enter: "Enter", Backquote: "`", Slash: "/", Period: ".", Comma: "," };
-
-/** Converte um keydown em acelerador do Tauri, ex.: "Ctrl+Alt+N". */
-function toAccelerator(e: React.KeyboardEvent): string | null {
-  const code = e.nativeEvent.code;
-  let key: string | undefined;
-  if (/^Key[A-Z]$/.test(code)) key = code.slice(3);
-  else if (/^Digit\d$/.test(code)) key = code.slice(5);
-  else if (/^F\d{1,2}$/.test(code)) key = code;
-  else key = KEY_NAMES[code];
-  if (!key) return null;
-  const mods = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super"].filter(Boolean);
-  if (mods.length === 0) return null; // atalho global sem modificador atrapalharia a digitação
-  return [...mods, key].join("+");
-}
-
 export function Settings({ status, onClose }: { status: ShortcutStatus | null; onClose: () => void }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocus(dialogRef);
@@ -35,22 +25,23 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
   const ai = useRef<AiSettingsHandle>(null);
   const audio = useRef<AiSettingsHandle>(null);
   const [autostart, setAutostart] = useState(false);
-  const [recording, setRecording] = useState(false);
   const [shortcut, setShortcut] = useState(status?.accelerator ?? "");
   const [shortcutError, setShortcutError] = useState<string | null>(null);
+  const [mic, setMic] = useState("");
+  const [mics, setMics] = useState<Array<{ id: string; name: string }>>([]);
+  const [voiceShortcut, setVoiceShortcut] = useState(DEFAULT_VOICE_SHORTCUT);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
 
   useEffect(() => {
     isEnabled().then(setAutostart).catch(() => setAutostart(false));
+    getVoiceSettings().then((v) => {
+      setMic(v.mic);
+      setVoiceShortcut(v.shortcut);
+    });
+    invoke<typeof mics>("list_microphones").then(setMics, () => {});
   }, []);
 
-  const record = async (e: React.KeyboardEvent) => {
-    if (e.key === "Tab") return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.key === "Escape") return setRecording(false);
-    const accel = toAccelerator(e);
-    if (!accel) return;
-    setRecording(false);
+  const changeShortcut = async (accel: string) => {
     try {
       const s = await invoke<ShortcutStatus>("set_shortcut", { accelerator: accel });
       setShortcut(s.accelerator);
@@ -60,8 +51,21 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
     }
   };
 
+  const changeVoiceShortcut = (accel: string) => {
+    if (accel === shortcut || conflictsWithTyping(accel)) return setVoiceError(`${accel} já tem outro uso.`);
+    setVoiceShortcut(accel);
+    setVoiceError(null);
+  };
+
   const save = async () => {
     if (!(await ai.current?.save()) || !(await audio.current?.save())) return;
+    await setSetting("audio_mic", mic);
+    try {
+      await syncVoiceShortcut(voiceShortcut);
+    } catch (err) {
+      return setVoiceError(`Não deu pra usar ${voiceShortcut}: ${String(err)}`);
+    }
+    await setSetting("audio_shortcut", voiceShortcut);
     try {
       if (autostart) await enable();
       else await disable();
@@ -89,28 +93,46 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
         aria-label="Ajustes"
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
-          if (e.key === "Escape" && !recording) onClose();
+          if (e.key === "Escape") onClose();
           e.stopPropagation();
         }}
       >
         <h2>Ajustes</h2>
 
-        <div className="field">
-          <label>Atalho de captura</label>
-          <button className={`recorder mono${recording ? " recording" : ""}`} onClick={() => setRecording(true)} onKeyDown={recording ? record : undefined} onBlur={() => setRecording(false)}>
-            {recording ? "Aperte o novo atalho… (Esc cancela)" : shortcut || "—"}
-          </button>
-          {shortcutError && <span className="error">{shortcutError}</span>}
+        <ShortcutField label="Atalho de captura" value={shortcut} error={shortcutError} onRecord={changeShortcut}>
           {status?.wayland && (
             <span className="help">
-              No Wayland, se o atalho não disparar, crie um atalho do sistema que rode <code>lapso --capture</code>.
+              No Wayland, se o atalho não disparar, crie um atalho do sistema que rode <code>lapso --capture</code>, ou <code>lapso --voice</code> para falar.
             </span>
           )}
-        </div>
+        </ShortcutField>
 
         <AiSettings ref={ai} kind={TEXT_AI} />
         <hr />
-        <AiSettings ref={audio} kind={AUDIO_AI} />
+        <AiSettings ref={audio} kind={AUDIO_AI}>
+          <div className="field">
+            <label id="mic-label" htmlFor="mic">
+              Microfone
+            </label>
+            <Picker
+              id="mic"
+              labelId="mic-label"
+              value={mic}
+              groups={[
+                { options: [{ value: "", label: "Padrão do sistema" }] },
+                { options: mics.map((m) => ({ value: m.id, label: m.name })) },
+                { options: mic && !mics.some((m) => m.id === mic) ? [{ value: mic, label: "Desconectado agora" }] : [] },
+              ]}
+              icon={() => <Icon name="mic" />}
+              placeholder="Microfone"
+              empty="Nenhum microfone com esse nome"
+              onChange={setMic}
+            />
+          </div>
+          <ShortcutField label="Atalho para falar" value={voiceShortcut} error={voiceError} onRecord={changeVoiceShortcut}>
+            <span className="help">Abre a barra já ouvindo, de qualquer app. Aperte de novo para terminar.</span>
+          </ShortcutField>
+        </AiSettings>
         <hr />
 
         <label className="check-field">

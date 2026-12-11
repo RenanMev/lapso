@@ -19,6 +19,15 @@ describe("sanitize", () => {
   });
 });
 
+it("sanitize conserta a hora sem zero e recusa dia que não existe", () => {
+  const item = { type: "event", title: "Call", durationMin: null, area: null, confidence: 1 } as const;
+  const out = sanitize([
+    { ...item, date: "2026-12-11", time: "9:00" },
+    { ...item, date: "2026-02-31", time: "15:30:00" },
+  ]);
+  expect(out.map((i) => [i.date, i.time])).toEqual([["2026-12-11", "09:00"], [null, "15:30"]]);
+});
+
 describe("isBigModel", () => {
   it("não reclama de nenhum recomendado", () => {
     expect(AI_PROVIDERS.flatMap((p) => p.recommended).filter(isBigModel)).toEqual([]);
@@ -76,6 +85,13 @@ describe("classifyWithAi", () => {
     const r = http.mock.calls[0]![0];
     expect(r).toMatchObject({ url: "https://a/v1/messages", auth: "x-api-key", headers: { "anthropic-version": "2023-06-01" } });
     expect(bodyOf(r).output_config.format.type).toBe("json_schema");
+  });
+
+  it("hora sem dia é hoje, como no parser local", async () => {
+    const items = JSON.stringify({ items: [{ type: "event", title: "Call", time: "15:00", confidence: 1 }] });
+    const http = async () => ({ status: 200, body: JSON.stringify({ choices: [{ message: { content: items } }] }) });
+    const out = await classifyWithAi(http, { provider: "groq", baseUrl: "https://hora", model: "m" }, req);
+    expect(out).toMatchObject([{ date: "2026-12-10", time: "15:00" }]);
   });
 
   it.each([400, 401, 429, 500])("erro %i aparece com o status", async (status) => {

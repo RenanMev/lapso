@@ -46,7 +46,7 @@ export type ItemStatus = "open" | "done" | "discarded";
  * local: só o parser local rodou e a IA ainda vai rodar.
  * pending: aguardando a IA (ex.: offline).
  * done: a IA já processou.
- * skipped: salvo sem IA (Ctrl+Enter).
+ * skipped: salvo sem IA (Ctrl+Enter ou frase que o parser local já entendeu).
  * failed: a IA falhou de vez; fica o resultado do parser local.
  */
 export type AiStatus = "pending" | "done" | "skipped" | "failed";

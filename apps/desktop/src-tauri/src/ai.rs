@@ -1,14 +1,17 @@
-use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use reqwest::{redirect::Policy, Client, RequestBuilder, Url};
 use serde::{Deserialize, Serialize};
+use tokio::sync::Notify;
 
 const SERVICE: &str = "app.lapso.desktop.ai";
+static RUNNING: Mutex<BTreeMap<String, Arc<Notify>>> = Mutex::new(BTreeMap::new());
 
 #[derive(Deserialize)]
 pub struct AiRequest {
+    id: String,
     url: String,
     headers: HashMap<String, String>,
     auth: String,
@@ -72,11 +75,41 @@ pub async fn set_ai_key(url: String, key: String) -> Result<(), String> {
 pub fn client() -> &'static Client {
     static CLIENT: OnceLock<Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
-        Client::builder().redirect(Policy::none()).timeout(Duration::from_secs(20)).build().expect("cliente HTTP")
+        Client::builder()
+            .redirect(Policy::none())
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(60))
+            .build()
+            .expect("cliente HTTP")
     })
 }
 
-pub async fn send(r: RequestBuilder, url: &str, key: Option<String>, auth: &str) -> Result<AiResponse, String> {
+pub async fn send(id: &str, r: RequestBuilder, url: &str, key: Option<String>, auth: &str) -> Result<AiResponse, String> {
+    let cancelled = Arc::new(Notify::new());
+    RUNNING.lock().unwrap().insert(id.into(), cancelled.clone());
+    let result = tokio::select! {
+        result = receive(r, url, key, auth) => result,
+        _ = cancelled.notified() => Err("cancelled".into()),
+    };
+    RUNNING.lock().unwrap().remove(id);
+    result
+}
+
+#[tauri::command]
+pub fn cancel_ai_request(id: String) {
+    if let Some(request) = RUNNING.lock().unwrap().get(&id) {
+        request.notify_one();
+    }
+}
+
+fn describe(e: reqwest::Error) -> String {
+    if e.is_timeout() && !e.is_connect() {
+        return "timeout".into();
+    }
+    e.without_url().to_string()
+}
+
+async fn receive(r: RequestBuilder, url: &str, key: Option<String>, auth: &str) -> Result<AiResponse, String> {
     let key = match key.filter(|k| !k.is_empty()) {
         Some(k) => Some(k),
         None => load_key(url).await.unwrap_or_else(|e| {
@@ -90,9 +123,9 @@ pub async fn send(r: RequestBuilder, url: &str, key: Option<String>, auth: &str)
         None => r,
     };
 
-    let res = r.send().await.map_err(|e| e.without_url().to_string())?;
+    let res = r.send().await.map_err(describe)?;
     let status = res.status().as_u16();
-    let body = res.text().await.map_err(|e| e.without_url().to_string())?;
+    let body = res.text().await.map_err(describe)?;
     Ok(AiResponse { status, body })
 }
 
@@ -106,12 +139,42 @@ pub async fn ai_request(req: AiRequest) -> Result<AiResponse, String> {
     for (name, value) in &req.headers {
         r = r.header(name, value);
     }
-    send(r, &req.url, req.key, &req.auth).await
+    send(&req.id, r, &req.url, req.key, &req.auth).await
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{mask, origin_of};
+    use std::io::Read;
+    use std::net::TcpListener;
+    use std::time::Duration;
+
+    use super::{cancel_ai_request, client, mask, origin_of, send};
+
+    #[tokio::test]
+    async fn cancelar_fecha_a_conexao() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", server.local_addr().unwrap());
+        let last_read = tokio::task::spawn_blocking(move || {
+            let (mut socket, _) = server.accept().unwrap();
+            let mut buf = [0; 4096];
+            assert!(socket.read(&mut buf).unwrap() > 0);
+            cancel_ai_request("a".into());
+            socket.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            socket.read(&mut buf).unwrap()
+        });
+        let result = send("a", client().get(&url), &url, Some("k".into()), "bearer").await;
+        assert_eq!(result.err().as_deref(), Some("cancelled"));
+        assert_eq!(last_read.await.unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn demora_nao_parece_falta_de_internet() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", server.local_addr().unwrap());
+        let slow = client().get(&url).timeout(Duration::from_millis(100));
+        let result = send("b", slow, &url, Some("k".into()), "bearer").await;
+        assert_eq!(result.err().as_deref(), Some("timeout"));
+    }
 
     #[test]
     fn chave_vale_para_o_endereco_e_nao_para_o_caminho() {
