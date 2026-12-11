@@ -78,7 +78,7 @@ const WEEKDAYS = ["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "s
 
 const NUMBER_WORDS: Record<string, number> = {
   um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8,
-  nove: 9, dez: 10, onze: 11, doze: 12, quinze: 15, vinte: 20, trinta: 30, meia: 0.5,
+  nove: 9, dez: 10, onze: 11, doze: 12, quinze: 15, vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, meia: 0.5,
 };
 
 /** Situações que servem de momento. Lista curta de propósito: na dúvida, o texto fica no título. */
@@ -87,6 +87,9 @@ const SITUATIONS = [
   "de (?:almocar|jantar|acordar|levantar|dormir|deitar|trabalhar|treinar)",
   "de (?:sair|chegar)(?: (?:de casa|em casa|do trabalho))?",
 ].join("|");
+
+/** "daqui a", "em" e como se escreve com pressa: "daq", "daki". */
+const FROM_NOW = "\\b(?:da(?:qui|qi|ki|q)\\s+(?:(?:a|ha)\\s+)?(?:(?:uns|umas)\\s+)?|em\\s+)";
 
 const HOURS = "uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze";
 
@@ -180,13 +183,18 @@ function extract(norm: string, now: Date): Extraction {
     ex.durationMin = Math.round(dur[2]!.startsWith("h") ? n * 60 : n);
   }
 
-  // Relativo: "em 30 min", "daqui a 2 horas", "daqui meia hora"
-  const rel = take(
-    /\b(?:daqui\s+(?:a\s+)?|em\s+)(\d+|um|uma|meia|dois|duas|tres|quinze|vinte|trinta)\s*(hs|hrs|horas?|h|mins?|minutos?)(?![a-z0-9:])/,
+  // Relativo: "em 30 min", "daqui a 2 horas", "daq meia hora", "daqui a 1h30"
+  const n = `(\\d+|${Object.keys(NUMBER_WORDS).join("|")})`;
+  const inHours = take(
+    new RegExp(
+      `${FROM_NOW}${n}\\s*(?:hs|hrs|horas?|horinhas?|h)(?:\\s*(\\d{2})|\\s+e\\s+(?:(meia)|${n}\\s*(?:mins?|minutos?)))?(?![a-z0-9:])`,
+    ),
   );
-  if (rel) {
-    const n = toNumber(rel[1]!);
-    const mins = Math.round(rel[2]!.startsWith("h") ? n * 60 : n);
+  const inMinutes = inHours ? null : take(new RegExp(`${FROM_NOW}${n}(?:\\s+e\\s+${n})?\\s*(?:mins?|minutos?|minutinhos?)(?![a-z0-9:])`));
+  if (inHours || inMinutes) {
+    const mins = inHours
+      ? Math.round(toNumber(inHours[1]!) * 60) + (inHours[3] ? 30 : toNumber(inHours[2] ?? inHours[4] ?? "0"))
+      : toNumber(inMinutes![1]!) + toNumber(inMinutes![2] ?? "0");
     const t = new Date(now.getTime() + mins * 60_000);
     ex.date = toISODate(t);
     ex.time = toHHMM(t);
@@ -261,7 +269,7 @@ function extract(norm: string, now: Date): Extraction {
       [new RegExp(`${PREP_DATE}\\b(?:amanha|amn)\\b`), () => addDays(now, 1)],
       [new RegExp(`${PREP_DATE}\\b(?:hoje|hj)\\b`), () => now],
       [
-        /\b(?:daqui\s+(?:a\s+)?|em\s+)(\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|quinze)\s+(dias?|semanas?)\b/,
+        new RegExp(`${FROM_NOW}(\\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|quinze)\\s+(dias?|semanas?)\\b`),
         (m) => addDays(now, toNumber(m[1]!) * (m[2]!.startsWith("semana") ? 7 : 1)),
       ],
       [

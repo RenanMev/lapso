@@ -119,3 +119,18 @@ test("o momento aparece separado do título", async ({ open, lapso }) => {
     type: "task", title: "Ligar pro banco", date: "2026-12-11", moment: "depois do almoço", in_inbox: 0,
   });
 });
+
+test("'daq 15 min' mostra a hora em que começa", async ({ open, lapso }) => {
+  lapso.set(AI);
+  const bar = await open("capture");
+  await bar.getByLabel("Capturar").fill("reunião de alinhamento daq a 15 min");
+  await expect(bar.locator(".card")).toContainText(/hoje às 14:3\d/);
+  await freeze(bar);
+  await bar.keyboard.press("Enter");
+  await expect(bar.getByRole("status")).toContainText(/Reunião de alinhamento.*hoje às 14:3\d/);
+  await bar.clock.runFor(1500);
+  await expect(bar.getByRole("status")).toBeVisible();
+  await bar.clock.resume();
+  await expect.poll(() => lapso.called("hide_capture").length).toBe(1);
+  expect(lapso.called("ai_request")).toEqual([]);
+});
