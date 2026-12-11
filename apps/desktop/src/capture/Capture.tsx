@@ -17,7 +17,7 @@ import {
   type ParsedItem,
 } from "@lapso/core";
 import { Icon } from "../app/Icon";
-import { classifyRemote, getAiConfig, type AiConfig } from "../lib/ai";
+import { classifyRemote, getTextAis, logAiUse, type AiConfig, type AiUse } from "../lib/ai";
 import { notifyChanged, saveCapture, saveRawToInbox } from "../lib/db";
 import { toAccelerator } from "../lib/shortcut";
 import { Clock } from "./Clock";
@@ -35,6 +35,7 @@ const AI_DEBOUNCE_MS = 550;
 interface AiPreview {
   text: string;
   day: string;
+  use: AiUse;
   spoken: boolean;
   items: ParsedItem[];
 }
@@ -89,7 +90,7 @@ export function Capture() {
   const [saving, setSaving] = useState(false);
   const [ai, setAi] = useState<AiPreview | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
-  const [cfg, setCfg] = useState<AiConfig | null>(null);
+  const [ais, setAis] = useState<AiConfig[]>([]);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const savingRef = useRef(false);
@@ -114,7 +115,7 @@ export function Capture() {
   const local = useMemo(() => (trimmed ? parse(trimmed) : []), [trimmed, today]);
   const aiFresh = ai !== null && ai.text === trimmed && ai.day === today;
   const preview = aiFresh ? ai.items : local;
-  const askAi = !!cfg && needsAi(trimmed, local);
+  const askAi = ais.length > 0 && needsAi(trimmed, local);
   const waiting = spoken && askAi && !aiFresh;
 
   const invalidate = useCallback(() => {
@@ -150,8 +151,8 @@ export function Capture() {
     };
     const loadConfig = async () => {
       const generation = generationRef.current;
-      const config = await getAiConfig();
-      if (generation === generationRef.current) setCfg(config);
+      const found = await getTextAis();
+      if (generation === generationRef.current) setAis(found);
     };
     void loadConfig();
     const un1 = listen("capture:open", () => {
@@ -186,14 +187,14 @@ export function Capture() {
   }, []);
 
   useEffect(() => {
-    if (!cfg || !askAi || saved !== null || aiFresh) return;
+    if (!askAi || saved !== null || aiFresh) return;
     const ctrl = new AbortController();
     const timer = setTimeout(async () => {
       setAiLoading(true);
       try {
         const signal = AbortSignal.any([ctrl.signal, AbortSignal.timeout(8000)]);
-        const items = await classifyRemote(cfg, trimmed, new Date(), signal);
-        if (!ctrl.signal.aborted && items.length) setAi({ text: trimmed, day: today, spoken, items });
+        const { items, ...use } = await classifyRemote(ais, trimmed, new Date(), signal);
+        if (!ctrl.signal.aborted && items.length) setAi({ text: trimmed, day: today, spoken, items, use });
       } catch {
         // Sem IA agora: o parser local segue valendo e a fila tenta depois.
       } finally {
@@ -213,7 +214,7 @@ export function Capture() {
       cancel();
       cancelAiPreview.current = undefined;
     };
-  }, [cfg, askAi, trimmed, saved, aiFresh, today]);
+  }, [ais, askAi, trimmed, saved, aiFresh, today]);
 
   const close = useCallback(() => {
     invoke("hide_capture");
@@ -245,6 +246,8 @@ export function Capture() {
         if (useAi && preview.length > 0) {
           const items = await saveCapture(trimmed, preview, aiFresh ? "done" : askAi ? "pending" : "skipped");
           if (!items.length) throw new Error("Nenhum item foi salvo");
+          if (aiFresh) void logAiUse(ai.use);
+          else if (ais.length && !askAi) void logAiUse({ text: trimmed, model: "", failed: [] });
           const first = preview[0]!;
           confirmation = {
             title: first.title,
@@ -270,7 +273,7 @@ export function Capture() {
         if (generation === generationRef.current) close();
       }, useAi && preview[0]?.time ? CONFIRM_TIME_MS : CONFIRM_MS);
     },
-    [trimmed, preview, today, aiFresh, askAi, close],
+    [trimmed, preview, today, ai, ais, aiFresh, askAi, close],
   );
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -290,7 +293,7 @@ export function Capture() {
 
   const recording = voice.phase === "recording";
   const transcribing = voice.phase === "transcribing";
-  const analysing = !!cfg && preview.length > 0;
+  const analysing = ais.length > 0 && preview.length > 0;
 
   return (
     <div className="capture">

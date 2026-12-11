@@ -14,7 +14,7 @@ beforeEach(() => {
 });
 
 it("não envia a prévia se o sinal já foi cancelado", async () => {
-  await expect(classifyRemote(target, "comprar pão", now, AbortSignal.abort())).rejects.toMatchObject({
+  await expect(classifyRemote([target], "comprar pão", now, AbortSignal.abort())).rejects.toMatchObject({
     name: "AbortError",
   });
   expect(invokeAi).not.toHaveBeenCalled();
@@ -29,7 +29,7 @@ it.each(["o pedido é interrompido", "a resposta chega depois"])("cancelar não 
   }));
 
   const controller = new AbortController();
-  const preview = classifyRemote(target, "comprar pão", now, controller.signal);
+  const preview = classifyRemote([target], "comprar pão", now, controller.signal);
   controller.abort();
   if (outcome === "o pedido é interrompido") fail("cancelled");
   else respond({ status: 400, body: "{}" });
