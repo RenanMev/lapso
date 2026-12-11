@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { fromISODate, toISODate } from "./dates";
+import { MAX_LEAD } from "./parser";
 import {
   AREAS,
   ITEM_TYPES,
@@ -26,6 +27,7 @@ Regras:
 - "daqui a 15 min", "daq 15 min" e "em 15 min" dizem quando começa: some a "agora" e preencha date e time. Não é duração.
 - durationMin: só se o texto disser, ou 60 para evento com hora sem duração. Caso contrário null.
 - moment: a situação que a pessoa usou no lugar da hora, como "depois do almoço" ou "antes de dormir", sem repetir no título. Caso contrário null.
+- leadMin: quantos minutos antes a pessoa pediu para ser avisada ("me avisa 10 min antes" é 10, "meia hora antes" é 30), sem repetir no título. O pedido não é outro item. Caso contrário null.
 - area: trabalho, pessoal ou casa quando der pra inferir; senão null.
 - confidence: de 0 a 1, o quanto você tem certeza do tipo e da data. Use menos de 0.6 quando o texto for ambíguo, curto demais ou quando você precisou chutar.
 - Se a pessoa se corrigir ("amanhã, não, é hoje"), vale só a versão corrigida. A correção não vira outro item.
@@ -47,6 +49,7 @@ export function sanitize(items: ParsedItem[]): ParsedItem[] {
       date: it.date && DATE_RE.test(it.date) && toISODate(fromISODate(it.date)) === it.date ? it.date : null,
       time: it.time && TIME_RE.test(it.time) ? it.time.replace(/^\d:/, "0$&").slice(0, 5) : null,
       moment: it.moment?.trim().slice(0, 60) || null,
+      leadMin: it.leadMin && it.leadMin > 0 && it.leadMin <= MAX_LEAD ? it.leadMin : null,
       durationMin: it.durationMin && it.durationMin > 0 && it.durationMin <= 24 * 60 ? it.durationMin : null,
       confidence: Math.max(0, Math.min(1, it.confidence)),
     }))
@@ -213,7 +216,7 @@ export async function listAiModels(http: AiHttp, t: Omit<AiTarget, "model">): Pr
 const FORMAT = `
 
 Responda só com um JSON, sem nenhum texto antes ou depois, neste formato:
-{"items":[{"type":"task|event|reminder|note","title":"...","date":"YYYY-MM-DD ou null","time":"HH:MM ou null","durationMin":"número ou null","moment":"... ou null","area":"trabalho|pessoal|casa ou null","confidence":0.9}]}`;
+{"items":[{"type":"task|event|reminder|note","title":"...","date":"YYYY-MM-DD ou null","time":"HH:MM ou null","durationMin":"número ou null","moment":"... ou null","leadMin":"número ou null","area":"trabalho|pessoal|casa ou null","confidence":0.9}]}`;
 
 const { $schema: _, ...JSON_SCHEMA } = z.toJSONSchema(classifyResponseSchema, {
   override: ({ jsonSchema }) => {
@@ -280,6 +283,7 @@ const looseItemSchema = z.object({
   time: z.string().nullable().catch(null),
   durationMin: z.coerce.number().int().nullable().catch(null),
   moment: z.string().nullable().catch(null),
+  leadMin: z.coerce.number().int().nullable().catch(null),
   area: z.enum(AREAS).nullable().catch(null),
   confidence: z.coerce.number().catch(0.5),
 });

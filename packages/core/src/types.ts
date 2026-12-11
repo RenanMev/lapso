@@ -23,6 +23,8 @@ export const parsedItemSchema = z.object({
   durationMin: z.number().int().nullable(),
   /** Situação em vez de horário: "depois do almoço". É só texto. */
   moment: z.string().nullable(),
+  /** Minutos antes para avisar, quando a pessoa pede. Sem pedido, vale o que está em Ajustes. */
+  leadMin: z.number().int().nullable(),
   area: z.enum(AREAS).nullable(),
   /** 0 a 1. */
   confidence: z.number(),

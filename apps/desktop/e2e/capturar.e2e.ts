@@ -120,6 +120,18 @@ test("o momento aparece separado do título", async ({ open, lapso }) => {
   });
 });
 
+test("o aviso pedido na frase aparece antes de salvar", async ({ open, lapso }) => {
+  lapso.set(AI);
+  const bar = await open("capture");
+  await bar.getByLabel("Capturar").fill("reunião hoje 18h, me avisa 3 min antes");
+  await expect(bar.locator(".card")).toContainText("hoje às 18:00 · 1h · aviso às 17:57");
+  await bar.keyboard.press("Enter");
+  await expect.poll(() => lapso.query("SELECT type, title, time, lead_min FROM items")).toEqual([
+    { type: "event", title: "Reunião", time: "18:00", lead_min: 3 },
+  ]);
+  expect(lapso.called("ai_request")).toEqual([]);
+});
+
 test("'daq 15 min' mostra a hora em que começa", async ({ open, lapso }) => {
   lapso.set(AI);
   const bar = await open("capture");

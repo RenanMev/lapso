@@ -49,6 +49,7 @@ interface Row {
   completed_at: string | null;
   spent_sec: number;
   moment: string | null;
+  lead_min: number | null;
   after_id: string | null;
 }
 
@@ -72,6 +73,7 @@ const toItem = (r: Row): Item => ({
   completedAt: r.completed_at,
   spentSec: r.spent_sec,
   moment: r.moment,
+  leadMin: r.lead_min,
   afterId: r.after_id,
 });
 
@@ -92,14 +94,14 @@ export async function loadItems(): Promise<Item[]> {
 
 const INSERT_ITEMS = `INSERT INTO items
   (id, capture_id, raw, type, title, date, time, duration_min, area, confidence,
-   status, in_inbox, ai_status, ai_attempts, user_edited, created_at, updated_at, completed_at, moment)`;
+   status, in_inbox, ai_status, ai_attempts, user_edited, created_at, updated_at, completed_at, moment, lead_min)`;
 
 function itemValues(item: Item) {
   return [
     item.id, item.captureId, item.raw, item.type, item.title, item.date, item.time,
     item.durationMin, item.area, item.confidence, item.status, item.inInbox ? 1 : 0,
     item.aiStatus, 0, item.userEdited ? 1 : 0, item.createdAt, item.updatedAt,
-    item.completedAt, item.moment,
+    item.completedAt, item.moment, item.leadMin,
   ];
 }
 
@@ -132,7 +134,7 @@ export async function saveCapture(raw: string, parsed: ParsedItem[], aiStatus: A
      SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, value ->> 4,
             value ->> 5, value ->> 6, value ->> 7, value ->> 8, value ->> 9,
             value ->> 10, value ->> 11, value ->> 12, value ->> 13, value ->> 14,
-            value ->> 15, value ->> 16, value ->> 17, value ->> 18
+            value ->> 15, value ->> 16, value ->> 17, value ->> 18, value ->> 19
      FROM json_each($1)`,
     [JSON.stringify(items.map((item) => itemValues(item)))],
   );
@@ -143,7 +145,7 @@ export async function saveCapture(raw: string, parsed: ParsedItem[], aiStatus: A
 export async function saveRawToInbox(raw: string): Promise<Item> {
   const [item] = await saveCapture(
     raw,
-    [{ type: "task", title: raw.trim(), date: null, time: null, durationMin: null, moment: null, area: null, confidence: 0 }],
+    [{ type: "task", title: raw.trim(), date: null, time: null, durationMin: null, moment: null, leadMin: null, area: null, confidence: 0 }],
     "skipped",
   );
   return item!;
@@ -157,12 +159,12 @@ export async function writeItem(item: Item): Promise<boolean> {
   const result = await (await db()).execute(
     `UPDATE items SET type=$2, title=$3, date=$4, time=$5, duration_min=$6, area=$7,
        confidence=$8, status=$9, in_inbox=$10, ai_status=$11, user_edited=$12,
-       updated_at=$13, completed_at=$14, moment=$15, after_id=$16
+       updated_at=$13, completed_at=$14, moment=$15, after_id=$16, lead_min=$17
      WHERE id=$1`,
     [
       item.id, item.type, item.title, item.date, item.time, item.durationMin, item.area,
       item.confidence, item.status, item.inInbox ? 1 : 0, item.aiStatus, item.userEdited ? 1 : 0,
-      item.updatedAt, item.completedAt, item.moment, item.afterId,
+      item.updatedAt, item.completedAt, item.moment, item.afterId, item.leadMin,
     ],
   );
   return result.rowsAffected > 0;
@@ -224,6 +226,7 @@ export async function applyAiResult(captureId: string, parsed: ParsedItem[]): Pr
     time: p.time,
     durationMin: p.durationMin,
     moment: p.moment,
+    leadMin: p.leadMin,
     area: p.area,
     confidence: p.confidence,
     inInbox: needsInbox(p),

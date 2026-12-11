@@ -10,17 +10,17 @@ const bodyOf = (r: AiHttpRequest) => JSON.parse(r.body!);
 describe("sanitize", () => {
   it("descarta formatos inválidos e itens sem título", () => {
     const out = sanitize([
-      { type: "event", title: " Reunião ", date: "amanhã", time: "3pm", durationMin: -5, moment: " ", area: null, confidence: 1.4 },
-      { type: "task", title: "  ", date: null, time: null, durationMin: null, moment: null, area: null, confidence: 0.9 },
+      { type: "event", title: " Reunião ", date: "amanhã", time: "3pm", durationMin: -5, moment: " ", leadMin: -3, area: null, confidence: 1.4 },
+      { type: "task", title: "  ", date: null, time: null, durationMin: null, moment: null, leadMin: null, area: null, confidence: 0.9 },
     ]);
     expect(out).toEqual([
-      { type: "event", title: "Reunião", date: null, time: null, durationMin: null, moment: null, area: null, confidence: 1 },
+      { type: "event", title: "Reunião", date: null, time: null, durationMin: null, moment: null, leadMin: null, area: null, confidence: 1 },
     ]);
   });
 });
 
 it("sanitize conserta a hora sem zero e recusa dia que não existe", () => {
-  const item = { type: "event", title: "Call", durationMin: null, moment: null, area: null, confidence: 1 } as const;
+  const item = { type: "event", title: "Call", durationMin: null, moment: null, leadMin: null, area: null, confidence: 1 } as const;
   const out = sanitize([
     { ...item, date: "2026-12-11", time: "9:00" },
     { ...item, date: "2026-02-31", time: "15:30:00" },
@@ -49,7 +49,7 @@ describe("parseAiItems", () => {
     ["depois do raciocínio", `<think>{hmm}</think>{"items":[${item}]}`],
   ])("lê JSON %s", (_, text) => {
     expect(parseAiItems(text)).toEqual([
-      { type: "task", title: "Pagar", date: "2026-12-11", time: null, durationMin: null, moment: null, area: null, confidence: 0.5 },
+      { type: "task", title: "Pagar", date: "2026-12-11", time: null, durationMin: null, moment: null, leadMin: null, area: null, confidence: 0.5 },
     ]);
   });
   it("aceita número como texto", () => {

@@ -88,6 +88,23 @@ const SITUATIONS = [
   "de (?:sair|chegar)(?: (?:de casa|em casa|do trabalho))?",
 ].join("|");
 
+/** Antecedência máxima de um aviso: um dia. */
+export const MAX_LEAD = 24 * 60;
+
+/** "me avisa 3 min antes", "avisar com meia hora de antecedência", "me lembra 10 min antes da reunião". */
+const LEAD_RE = new RegExp(
+  "(?:\\be\\s+)?(?:\\b(?:pra|para|quero)\\s+(?:que\\s+)?(?:(?:vc|voce)\\s+)?)?(?:\\bme\\s+)?\\b(?:avis|notif|lembr|alert|alarm)[a-z]*(?:[\\s-]+me)?" +
+    `\\s+(?:com\\s+)?(?:(?:uns|umas)\\s+)?(?<n>\\d+|${Object.keys(NUMBER_WORDS).join("|")})\\s*` +
+    "(?:(?<hours>horas?|horinhas?|hs|hrs|h)(?:\\s*(?<mins>\\d{2})|\\s+e\\s+(?<half>meia))?|mins?|minutos?|minutinhos?)" +
+    "\\s+(?:antes|de antecedencia)\\b" +
+    "(?:\\s+(?:del[ae]s?|disso|d[aeo]s?(?:\\s+(?:comecar|inicio|hora|horario))?)\\b)?",
+);
+
+function leadOf(m: RegExpExecArray): number {
+  const { n, hours, mins, half } = m.groups!;
+  return Math.round(hours ? toNumber(n!) * 60 + (half ? 30 : Number(mins ?? 0)) : toNumber(n!));
+}
+
 /** "daqui a", "em" e como se escreve com pressa: "daq", "daki". */
 const FROM_NOW = "\\b(?:da(?:qui|qi|ki|q)\\s+(?:(?:a|ha)\\s+)?(?:(?:uns|umas)\\s+)?|em\\s+)";
 
@@ -137,6 +154,9 @@ interface Extraction {
   spans: Array<[number, number]>;
   /** Período do dia citado sem hora exata ("de manhã", "à noite"). */
   periodHint: string | null;
+  /** Quantos minutos antes avisar, e onde isso foi dito. */
+  leadMin: number | null;
+  lead: [number, number] | null;
   /** Onde está o momento ("depois do almoço"). */
   moment: [number, number] | null;
 }
@@ -161,7 +181,7 @@ function nextWeekday(now: Date, target: number, allowToday: boolean): Date {
 }
 
 function extract(norm: string, now: Date): Extraction {
-  const ex: Extraction = { date: null, time: null, durationMin: null, spans: [], periodHint: null, moment: null };
+  const ex: Extraction = { date: null, time: null, durationMin: null, spans: [], periodHint: null, leadMin: null, lead: null, moment: null };
   // Cópia que vai sendo "apagada" para que um trecho não seja usado duas vezes.
   let work = norm;
 
@@ -173,6 +193,17 @@ function extract(norm: string, now: Date): Extraction {
     work = work.slice(0, m.index) + " ".repeat(m[0].length) + work.slice(m.index + m[0].length);
     return m;
   };
+
+  // Aviso: vem antes do resto, para "10 min antes" não virar duração nem horário.
+  const lead = NOTE_PREFIX.test(norm) ? null : take(LEAD_RE);
+  if (lead) {
+    ex.leadMin = Math.min(leadOf(lead), MAX_LEAD);
+    ex.lead = [lead.index, lead.index + lead[0].length];
+    // "reunião às 15h, me avisa 10 min antes da reunião": a palavra já está no título.
+    const again = / d[ao]s?$/.test(lead[0]) && /^\s+([a-z]+)\b/.exec(norm.slice(ex.lead[1]));
+    if (again && hasWord(norm.slice(0, lead.index), again[1]!)) ex.lead[1] += again[0].length;
+    ex.spans = [ex.lead];
+  }
 
   // Duração: "por 2h", "durante 30 min", "de 1 hora"
   const dur = take(
@@ -348,6 +379,13 @@ function extract(norm: string, now: Date): Extraction {
   );
   if (moment) ex.moment = [moment.index, moment.index + moment[0].length];
 
+  // Sem hora não há o que avisar, e o pedido fica no título.
+  if (ex.lead && !ex.time) {
+    const [from] = ex.lead;
+    ex.spans = ex.spans.filter(([start]) => start !== from);
+    ex.leadMin = ex.lead = null;
+  }
+
   return ex;
 }
 
@@ -429,8 +467,11 @@ function cleanTitle(original: string, spans: Array<[number, number]>, prefixLen:
 export function parseSegment(text: string, now: Date, inheritedDate: string | null = null): ParsedItem {
   const norm = normalize(text);
   const ex = extract(norm, now);
-  // O momento não diz o que o item é: "pão depois da aula" não é uma aula.
-  const subject = ex.moment ? norm.slice(0, ex.moment[0]).padEnd(ex.moment[1]) + norm.slice(ex.moment[1]) : norm;
+  // O momento e o aviso não dizem o que o item é: "pão depois da aula" não é uma aula.
+  let subject = norm;
+  for (const span of [ex.moment, ex.lead]) {
+    if (span) subject = subject.slice(0, span[0]).padEnd(span[1]) + subject.slice(span[1]);
+  }
   const cls = classify(subject, ex.time !== null);
   const area = detectArea(subject);
   let moment = ex.moment && text.slice(...ex.moment).toLowerCase();
@@ -450,6 +491,7 @@ export function parseSegment(text: string, now: Date, inheritedDate: string | nu
     title = text.trim();
     confidence = Math.min(confidence, 0.3);
     moment = null;
+    ex.leadMin = null;
   }
 
   let durationMin = ex.durationMin;
@@ -462,6 +504,7 @@ export function parseSegment(text: string, now: Date, inheritedDate: string | nu
     time: ex.time,
     durationMin,
     moment,
+    leadMin: ex.leadMin,
     area,
     confidence: Math.round(Math.min(confidence, 0.95) * 100) / 100,
   };
@@ -473,6 +516,17 @@ export function parse(text: string, opts: ParseOptions = {}): ParsedItem[] {
   const items: ParsedItem[] = [];
   let lastDate: string | null = null;
   for (const seg of splitSegments(text.replace(/[^\S\n]+/g, " "))) {
+    const norm = normalize(seg);
+    const lead = LEAD_RE.exec(norm);
+    const previous = items.at(-1);
+    // "reunião 15h e me lembra 10 min antes": o segundo pedaço é o aviso do primeiro.
+    if (lead && previous?.time && previous.type !== "note") {
+      const rest = norm.replace(lead[0], " ").replace(/[^a-z0-9]+/g, " ").trim();
+      if (normalize(previous.title).includes(rest)) {
+        previous.leadMin = Math.min(leadOf(lead), MAX_LEAD);
+        continue;
+      }
+    }
     const item = parseSegment(seg, now, lastDate);
     if (item.date) lastDate = item.date;
     items.push(item);

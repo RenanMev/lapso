@@ -10,7 +10,9 @@ import {
   formatDay,
   formatDuration,
   needsAi,
+  noticeAt,
   parse,
+  toHHMM,
   toISODate,
   type ParsedItem,
 } from "@lapso/core";
@@ -43,6 +45,11 @@ function when(item: ParsedItem, today: string): string {
   if (day || item.time) parts.push([day, item.time].filter(Boolean).join(" às "));
   if (item.durationMin && item.time) parts.push(formatDuration(item.durationMin));
   if (item.moment) parts.push(item.moment);
+  if (item.time && item.leadMin) {
+    const at = noticeAt(item.time, item.leadMin);
+    const late = item.date === today && at < toHHMM(new Date());
+    parts.push(late ? "aviso na hora" : `aviso às ${at}`);
+  }
   return parts.join(" · ");
 }
 
