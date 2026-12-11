@@ -24,6 +24,7 @@ const item = (id: string, time: string, durationMin: number | null = null): Item
   completedAt: null,
   spentSec: 0,
   moment: null,
+  leadMin: null,
   afterId: null,
 });
 

@@ -26,6 +26,7 @@ function item(id: string, overrides: Partial<Item> = {}): Item {
     completedAt: null,
     spentSec: 0,
     moment: null,
+    leadMin: null,
     afterId: null,
     ...overrides,
   };

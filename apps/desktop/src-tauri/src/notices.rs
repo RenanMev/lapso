@@ -68,10 +68,11 @@ async fn take_due(pool: &SqlitePool, events: bool, lead: i64, now: &str) -> Resu
                         CAST(round((julianday(start) - julianday(?3)) * 1440) AS INTEGER),
                         due < strftime('%Y-%m-%d %H:%M', ?3, '-2 minutes')
                  FROM (
-                   SELECT *, CASE WHEN type = 'event' AND early >= touched THEN early ELSE start END AS due
+                   SELECT *, CASE WHEN early >= touched THEN early ELSE start END AS due
                    FROM (
-                     SELECT id, title, type, time, date || ' ' || time AS start,
-                            strftime('%Y-%m-%d %H:%M', date || ' ' || time, '-' || ?4 || ' minutes') AS early,
+                     SELECT id, title, time, date || ' ' || time AS start,
+                            strftime('%Y-%m-%d %H:%M', date || ' ' || time,
+                                     '-' || COALESCE(lead_min, CASE WHEN ?1 THEN ?4 ELSE 0 END) || ' minutes') AS early,
                             strftime('%Y-%m-%d %H:%M', updated_at, 'localtime') AS touched
                      FROM items
                      WHERE status = 'open' AND in_inbox = 0 AND type <> 'note' AND (type = 'event') = ?1
@@ -99,25 +100,40 @@ async fn take_due(pool: &SqlitePool, events: bool, lead: i64, now: &str) -> Resu
     Ok(due)
 }
 
+/// Quanto falta, do jeito que se fala: "45 min", "2h", "1h30".
+fn left_text(min: i64) -> String {
+    match (min / 60, min % 60) {
+        (0, m) => format!("{m} min"),
+        (h, 0) => format!("{h}h"),
+        (h, m) => format!("{h}h{m:02}"),
+    }
+}
+
 async fn round(pool: &SqlitePool, config: &Config, focusing: bool, now: &str) -> Result<Vec<Notice>, sqlx::Error> {
     let mut notices = vec![];
     for (id, title, time, left, _) in take_due(pool, true, config.lead, now).await? {
         if left > 0 {
-            notices.push(Notice::Event { id, title, body: format!("Em {left} min, às {time}") });
+            notices.push(Notice::Event { id, title, body: format!("Em {}, às {time}", left_text(left)) });
         } else if left > -2 {
             notices.push(Notice::Event { id, title, body: "Começa agora".into() });
         }
     }
     // Enquanto espera, o momento guardado não anda: no fim do foco, tudo aparece.
     if !(focusing && config.wait) {
-        let tasks = take_due(pool, false, 0, now).await?;
+        let tasks = take_due(pool, false, config.lead, now).await?;
         let together = tasks.iter().filter(|t| t.4).count() > 1;
         let (late, on_time): (Vec<Due>, Vec<Due>) = tasks.into_iter().partition(|t| together && t.4);
         if together {
             notices.push(Notice::Missed(late.into_iter().map(|t| t.1).collect()));
         }
-        for (id, title, time, _, late) in on_time {
-            let body = if late { format!("Era às {time}") } else { "Você pediu pra lembrar agora".into() };
+        for (id, title, time, left, late) in on_time {
+            let body = if left > 0 {
+                format!("Em {}, às {time}", left_text(left))
+            } else if late {
+                format!("Era às {time}")
+            } else {
+                "Você pediu pra lembrar agora".into()
+            };
             notices.push(Notice::Task { id, title, body });
         }
     }
@@ -291,6 +307,23 @@ mod tests {
         run(&pool, "UPDATE items SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', '2026-12-10 09:55', 'utc')").await;
         assert!(at(&pool, "09:56", false).await.is_empty());
         assert_eq!(at(&pool, "10:00", false).await, ["ligação: Começa agora"]);
+    }
+
+    #[tokio::test]
+    async fn aviso_pedido_no_item_vale_mais_que_os_ajustes() {
+        let pool = pool().await;
+        at(&pool, "09:00", false).await;
+        add(&pool, "event", "reunião", "10:00").await;
+        add(&pool, "task", "boleto", "12:00").await;
+        run(&pool, "UPDATE items SET lead_min = 3 WHERE id = 'reunião'; UPDATE items SET lead_min = 90 WHERE id = 'boleto'").await;
+        assert!(at(&pool, "09:50", false).await.is_empty());
+        assert_eq!(at(&pool, "09:57", false).await, ["reunião: Em 3 min, às 10:00"]);
+        assert_eq!(at(&pool, "10:30", false).await, ["boleto: Em 1h30, às 12:00"]);
+        assert!(at(&pool, "12:00", false).await.is_empty());
+
+        run(&pool, "UPDATE items SET time = '14:00' WHERE id = 'reunião'").await;
+        assert!(at(&pool, "13:50", false).await.is_empty());
+        assert_eq!(at(&pool, "13:57", false).await, ["reunião: Em 3 min, às 14:00"]);
     }
 
     #[tokio::test]

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { TYPE_LABEL, formatDay, formatDuration, toISODate, type Item } from "@lapso/core";
+import { TYPE_LABEL, formatDay, formatDuration, noticeAt, toISODate, type Item } from "@lapso/core";
 import { reason, type Suggestion } from "../lib/inbox";
 import { focusText, lateText, type Focus, type View } from "../lib/views";
 import { OtherDay } from "./OtherDay";
@@ -58,6 +58,7 @@ export function ItemRow({ item, view, now, today, focus, behind, decide, selecte
     view === "inbox" && reason(item),
     lateText(item, now),
     item.moment,
+    view !== "inbox" && item.status === "open" && item.time && item.leadMin && `aviso às ${noticeAt(item.time, item.leadMin)}`,
     focus
       ? focusText(focus, now)
       : view !== "inbox" && item.time && item.durationMin && item.durationMin !== 60 && formatDuration(item.durationMin),

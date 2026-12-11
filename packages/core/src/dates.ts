@@ -46,6 +46,13 @@ export function daysBetween(a: string, b: string): number {
   return Math.round((fromISODate(b).getTime() - fromISODate(a).getTime()) / 86_400_000);
 }
 
+/** Que horas são `leadMin` minutos antes de `time`. */
+export function noticeAt(time: string, leadMin: number): string {
+  const d = at("2000-01-01", time);
+  d.setMinutes(d.getMinutes() - leadMin);
+  return toHHMM(d);
+}
+
 const WEEKDAYS_SHORT = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const WEEKDAYS_LONG = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 const MONTHS_SHORT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];

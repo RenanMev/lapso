@@ -50,7 +50,7 @@ Aperte `F` em um item para trabalhar só nele. Escolha de 10 a 45 minutos e, se 
 
 ### Avisos na hora
 
-Quando chega o horário de um lembrete ou tarefa, o Lapso avisa, e dá para concluir ou adiar ali mesmo. Eventos avisam 10 minutos antes. Em Ajustes, você muda o tempo, esconde o título ou desliga tudo.
+Quando chega o horário de um lembrete ou tarefa, o Lapso avisa, e dá para concluir ou adiar ali mesmo. Eventos avisam 10 minutos antes, ou quando você pedir: "reunião às 15h, me avisa 3 min antes". Em Ajustes, você muda o tempo, esconde o título ou desliga tudo.
 
 ### Inbox, Próximos, paleta e Ajustes
 

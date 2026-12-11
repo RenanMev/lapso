@@ -151,6 +151,47 @@ describe("parse", () => {
   });
 });
 
+describe("aviso pedido na frase", () => {
+  it.each([
+    ["Reuniao daqui a 5 minutos me notifciar 3 minutos antes", "Reuniao", "14:35", 3],
+    ["reunião daqui a 5 min, me avisa 3 min antes", "Reunião", "14:35", 3],
+    ["reunião hoje 16h e me lembra meia hora antes", "Reunião", "16:00", 30],
+    ["reunião às 16h, me lembra 10 min antes da reunião", "Reunião", "16:00", 10],
+    ["reunião às 16h me avisa 10 min antes da reunião", "Reunião", "16:00", 10],
+    ["reunião às 16h, avise-me 1h30 antes", "Reunião", "16:00", 90],
+    ["reunião hoje 16h; avisar com 10 minutos de antecedência", "Reunião", "16:00", 10],
+    ["me avisa 10 min antes da reunião com a Ana às 16h", "Reunião com a Ana", "16:00", 10],
+    ["dentista amanhã 9h e quero que vc me avise uma hora antes", "Dentista", "09:00", 60],
+  ])("%s", (text, title, time, leadMin) => {
+    const item = one(text);
+    expect(item).toMatchObject({ type: "event", title, time, leadMin });
+    expect(needsAi(text, [item])).toBe(false);
+  });
+
+  it("vale para tarefa, e o próximo item não herda", () => {
+    expect(parse("pagar o boleto hoje 16h, me lembra 10 min antes e comprar pão", { now })).toMatchObject([
+      { type: "task", title: "Pagar o boleto", time: "16:00", leadMin: 10 },
+      { title: "Comprar pão", leadMin: null },
+    ]);
+    expect(one("me lembra 10 min antes de tomar o remédio às 22h")).toMatchObject({ title: "Tomar o remédio", time: "22:00", leadMin: 10 });
+  });
+
+  it.each([
+    ["chegar no aeroporto 2 horas antes", "Chegar no aeroporto 2 horas antes"],
+    ["avisar a Ana 10 min antes do voo", "Avisar a Ana 10 min antes do voo"],
+    ["ideia: me avisar 10 min antes", "Me avisar 10 min antes"],
+    ["me avisa 10 min antes", "Me avisa 10 min antes"],
+    ["lembrar de separar 10 minutos antes de dormir", "Separar 10 minutos"],
+    ["pedir pro João avisar 10 min antes", "Pedir pro João avisar 10 min antes"],
+    ["reunião amanhã, me avisa 10 min antes da reunião", "Reunião, me avisa 10 min antes da reunião"],
+    ["me lembra 10 min antes de levar o caderno", "10 min antes de levar o caderno"],
+  ])("não mexe em: %s", (text, title) => {
+    const item = one(text);
+    expect(item.leadMin).toBeNull();
+    expect(item.title.toLowerCase()).toBe(title.toLowerCase());
+  });
+});
+
 describe("momento", () => {
   it.each([
     ["ligar pro banco amanhã depois do almoço", "Ligar pro banco", "depois do almoço", "2026-12-09"],
