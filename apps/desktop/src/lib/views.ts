@@ -178,6 +178,12 @@ export function navigable(model: ViewModel, collapsed: Set<string>): Item[] {
   return list;
 }
 
+/** O que falta hoje, na ordem da tela Hoje. */
+export function remainingToday(items: Item[], now: Date): Item[] {
+  const day = toISODate(now);
+  return navigable(today(items, now), new Set(["done"])).filter((i) => i.date === day);
+}
+
 export function inboxCount(all: Item[]): number {
   return all.filter((i) => isOpen(i) && i.inInbox).length;
 }

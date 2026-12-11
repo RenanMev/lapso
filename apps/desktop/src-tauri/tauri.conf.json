@@ -40,6 +40,21 @@
         "resizable": false,
         "visible": false,
         "focus": false
+      },
+      {
+        "label": "tray",
+        "create": false,
+        "title": "Lapso · Painel",
+        "width": 360,
+        "height": 320,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "visible": false,
+        "focus": false,
+        "theme": "Dark",
+        "backgroundColor": "#0a0a0d"
       }
     ],
     "security": {

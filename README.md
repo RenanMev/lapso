@@ -61,7 +61,9 @@ Aperte `F` em um item para trabalhar só nele, com 25 minutos no relógio. Quand
   </tr>
 </table>
 
-E também: notas, filtro por área (trabalho, pessoal e casa), desfazer com `Ctrl+Z` e ícone na bandeja.
+E também: notas, filtro por área (trabalho, pessoal e casa), desfazer com `Ctrl+Z` e o dia a um clique no ícone da bandeja (no Linux, o ícone abre um menu).
+
+<img src="docs/imagens/bandeja.png" width="360" alt="Painel da bandeja com os próximos itens de hoje, os botões Capturar e Abrir o Lapso e o aviso de três itens no Inbox.">
 
 ## Como rodar
 
@@ -160,8 +162,7 @@ packages/core   Parser em português, regras e conversa com a IA
 
 ## O que vem por aí
 
-- **Primeiro:** [painel na bandeja](https://github.com/RenanMev/lapso/issues/21)
-- **Ainda em decisão:** [Google Agenda, Outlook e Notion](https://github.com/RenanMev/lapso/issues/23) e [iPhone](https://github.com/RenanMev/lapso/issues/24)
+Ainda em decisão: [Google Agenda, Outlook e Notion](https://github.com/RenanMev/lapso/issues/23) e [iPhone](https://github.com/RenanMev/lapso/issues/24)
 
 ## Como contribuir
 

@@ -12,7 +12,7 @@ import {
 } from "@lapso/core";
 
 let dbPromise: Promise<Database> | null = null;
-/** As duas janelas abrem o mesmo arquivo; as migrações rodam no Rust. */
+/** Todas as janelas abrem o mesmo arquivo; as migrações rodam no Rust. */
 export const db = () =>
   (dbPromise ??= Database.load("sqlite:lapso.db").catch((error) => {
     dbPromise = null;

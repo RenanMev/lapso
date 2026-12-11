@@ -1,6 +1,6 @@
 import { addDays, toISODate, type Item } from "@lapso/core";
 import { describe, expect, it } from "vitest";
-import { buildView, lateText, navigable, pickTarget } from "./views";
+import { buildView, lateText, navigable, pickTarget, remainingToday } from "./views";
 
 const now = new Date(2026, 11, 8, 12);
 const day = (offset: number) => toISODate(addDays(now, offset));
@@ -129,4 +129,18 @@ describe("o que ficou pra trás", () => {
     expect(text(0)).toBeNull();
     expect(text(-1, { status: "done" })).toBeNull();
   });
+});
+
+it("remainingToday traz só o que falta hoje, com o de agora primeiro", () => {
+  const items = [
+    item("sem hora", 0),
+    item("tarde", 0, { time: "18:00" }),
+    item("agora", 0, { type: "event", time: "11:30" }),
+    item("passou", 0, { type: "event", time: "08:00" }),
+    item("feita", 0, { status: "done", completedAt: now.toISOString() }),
+    item("ontem", -1),
+    item("amanhã", 1),
+    item("inbox", 0, { inInbox: true }),
+  ];
+  expect(remainingToday(items, now).map((i) => i.id)).toEqual(["agora", "tarde", "sem hora"]);
 });

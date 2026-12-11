@@ -4,6 +4,7 @@
 mod ai;
 mod audio;
 mod capture_db;
+mod panel;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -280,6 +281,7 @@ pub fn run() {
         .plugin(tauri_plugin_sql::Builder::default().add_migrations(DB_URL, migrations()).build())
         .manage(AppState::default())
         .manage(audio::Recorder::default())
+        .manage(panel::Panel::default())
         .invoke_handler(tauri::generate_handler![
             show_capture,
             hide_capture,
@@ -311,6 +313,10 @@ pub fn run() {
                 let _ = window.hide();
                 audio::stop(window.app_handle(), "hidden");
             }
+            WindowEvent::Focused(false) if window.label() == panel::LABEL => {
+                let _ = window.hide();
+                panel::hidden(window.app_handle());
+            }
             _ => {}
         })
         .setup(|app| {
@@ -331,6 +337,10 @@ pub fn run() {
             // Só cria as janelas (`create: false` no tauri.conf.json) com o atalho já registrado:
             // criadas antes do setup, elas podiam ler o status do atalho ainda vazio.
             for config in &handle.config().app.windows {
+                // No Linux o clique na bandeja não chega: lá vale só o menu.
+                if cfg!(target_os = "linux") && config.label == panel::LABEL {
+                    continue;
+                }
                 WebviewWindowBuilder::from_config(&handle, config)?.build()?;
             }
 
@@ -351,13 +361,11 @@ pub fn run() {
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
-                    if let TrayIconEvent::Click {
-                        button: MouseButton::Left,
-                        button_state: MouseButtonState::Up,
-                        ..
-                    } = event
-                    {
-                        show_main_window(tray.app_handle());
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state, rect, .. } = event {
+                        let app = tray.app_handle();
+                        if !panel::click(app, &rect, button_state) && button_state == MouseButtonState::Up {
+                            show_main_window(app);
+                        }
                     }
                 });
             if let Some(icon) = app.default_window_icon() {
