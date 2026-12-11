@@ -165,6 +165,36 @@ export function App() {
     setEditingId(null);
   }, []);
 
+  const showItem = useCallback(
+    (item: Item) => {
+      const target = pickTarget(item, toISODate(new Date()));
+      goTo(target.view);
+      setRevealedId(target.revealedId);
+      setArea(null);
+      setSelectedId(item.id);
+    },
+    [goTo],
+  );
+
+  // O que a pessoa escolheu numa notificação.
+  useEffect(() => {
+    const un = listen<{ action: string; item: string | null }>("notice", async ({ payload }) => {
+      const item = (await loadItems()).find((i) => i.id === payload.item && i.status === "open");
+      if (payload.action === "open") return item ? showItem(item) : goTo("today");
+      const change = { done: actions.toggleDone, snooze: actions.snooze, tomorrow: actions.deferToTomorrow }[payload.action];
+      if (!item || !change) return;
+      const label = await persist(change(item));
+      if (label !== null) showToast(label);
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, [goTo, showItem, persist, showToast]);
+
+  useEffect(() => {
+    void invoke("set_focusing", { active: focused !== null });
+  }, [focused]);
+
   const openPlan = useCallback(() => {
     goTo("today");
     setPlanning(true);
@@ -471,14 +501,7 @@ export function App() {
               actions={paletteActions}
               items={items.filter((i) => i.status === "open")}
               onClose={() => setPaletteOpen(false)}
-              onPickItem={(i) => {
-                const target = pickTarget(i, today);
-                setView(target.view);
-                setPlanning(false);
-                setRevealedId(target.revealedId);
-                setArea(null);
-                setSelectedId(i.id);
-              }}
+              onPickItem={showItem}
             />
           )}
         </main>

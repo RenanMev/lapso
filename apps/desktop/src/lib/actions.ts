@@ -50,6 +50,11 @@ export const toggleDone = (i: Item) =>
 export const deferToTomorrow = (i: Item) =>
   mutate("Adiado pra amanhã", [i], () => ({ date: tomorrow(), inInbox: false, userEdited: true }));
 
+export const snooze = (i: Item) => {
+  const at = new Date(Date.now() + 15 * 60_000);
+  return mutate("Adiado 15 min", [i], () => ({ date: toISODate(at), time: toHHMM(at), inInbox: false }));
+};
+
 export const deferTo = (date: string) => (i: Item) =>
   mutate("Adiado", [i], () => ({ date, inInbox: false, userEdited: true }));
 
