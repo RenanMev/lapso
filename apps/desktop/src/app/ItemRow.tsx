@@ -66,6 +66,7 @@ export function ItemRow({ item, view, now, today, focus, behind, decide, selecte
     item.aiStatus === "pending" && "IA na fila",
     view === "inbox" && reason(item),
     lateText(item, now),
+    item.moment,
     focus
       ? focusText(focus, now)
       : view !== "inbox" && item.time && item.durationMin && item.durationMin !== 60 && formatDuration(item.durationMin),

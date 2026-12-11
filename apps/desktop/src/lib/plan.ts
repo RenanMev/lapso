@@ -13,8 +13,27 @@ export interface Slot {
   end: Date;
 }
 
+/** Quando a pessoa quer fazer a tarefa: num horário livre, numa situação ou depois de um evento. */
+export interface When {
+  moment: string | null;
+  afterId: string | null;
+}
+
+export interface Placed extends When {
+  item: Item;
+  /** Onde foi encaixada. */
+  start: string;
+  /** Vazio quando vale o momento, que não tem hora. */
+  time: string | null;
+  min: number;
+}
+
+export const WHENEVER: When = { moment: null, afterId: null };
+const LUNCH: When = { moment: "depois do almoço", afterId: null };
+const LUNCH_END = "13:00";
+
 export interface DayPlan {
-  placed: Array<{ item: Item; time: string; min: number }>;
+  placed: Placed[];
   unfit: Item[];
   usedMin: number;
   freeMin: number;
@@ -92,7 +111,26 @@ export function plannable(items: Item[], now: Date): Item[] {
     .filter((i) => i.type !== "event");
 }
 
-export function planDay(items: Item[], chosen: Item[], now: Date, usual: ReadonlyMap<string, Usual> = new Map()): DayPlan {
+const todayEvents = (items: Item[], now: Date) => agenda(items, now).filter((i) => i.type === "event");
+
+/** As escolhas de "quando" para uma tarefa. */
+export function whens(item: Item, items: Item[], now: Date): When[] {
+  const after = todayEvents(items, now).map((e) => ({ moment: `depois de ${e.title}`, afterId: e.id }));
+  const own = item.moment && ![LUNCH, ...after].some((w) => w.moment === item.moment);
+  return [WHENEVER, ...after, LUNCH, ...(own ? [{ moment: item.moment, afterId: null }] : [])];
+}
+
+/** A escolha que já vem marcada: a que o item traz. */
+export const ownWhen = (item: Item, items: Item[], now: Date): When =>
+  whens(item, items, now).find((w) => w.moment === item.moment) ?? WHENEVER;
+
+export function planDay(
+  items: Item[],
+  chosen: Item[],
+  now: Date,
+  usual: ReadonlyMap<string, Usual> = new Map(),
+  when: (i: Item) => When = (i) => ownWhen(i, items, now),
+): DayPlan {
   const slots = freeSlots(items, now, REST_MIN).map((s) => ({ start: s.start.getTime(), end: s.end.getTime() }));
   const plan: DayPlan = {
     placed: [],
@@ -100,16 +138,29 @@ export function planDay(items: Item[], chosen: Item[], now: Date, usual: Readonl
     usedMin: 0,
     freeMin: slots.reduce((sum, s) => sum + (s.end - s.start) / 60_000, 0),
   };
-  for (const item of chosen) {
+  // Quem tem hora para começar escolhe o lugar primeiro.
+  const earliest = (item: Item): number => {
+    const { moment, afterId } = when(item);
+    const event = afterId && items.find((i) => i.id === afterId);
+    if (event) return bounds(event)!.end.getTime();
+    return moment === LUNCH.moment ? at(toISODate(now), LUNCH_END).getTime() : 0;
+  };
+  for (const item of [...chosen].sort((a, b) => Number(earliest(b) > 0) - Number(earliest(a) > 0))) {
     const min = minutesOf(item, usual);
-    const slot = slots.find((s) => s.end - s.start >= min * 60_000);
+    const begin = (s: { start: number }) => Math.max(s.start, earliest(item));
+    const slot = slots.find((s) => s.end - begin(s) >= min * 60_000);
     if (!slot) {
       plan.unfit.push(item);
       continue;
     }
-    plan.placed.push({ item, time: toHHMM(new Date(slot.start)), min });
+    const start = begin(slot);
+    const { moment, afterId } = when(item);
+    const time = toHHMM(new Date(start));
+    plan.placed.push({ item, start: time, time: moment && !afterId ? null : time, min, moment, afterId });
     plan.usedMin += min;
-    slot.start += min * 60_000;
+    const rest = { start: start + min * 60_000, end: slot.end };
+    slot.end = start;
+    slots.splice(slots.indexOf(slot) + 1, 0, rest);
   }
   return plan;
 }

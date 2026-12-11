@@ -270,6 +270,31 @@ fn migrations() -> Vec<Migration> {
         description: "add_spent_sec",
         sql: r#"ALTER TABLE items ADD COLUMN spent_sec INTEGER NOT NULL DEFAULT 0;"#,
         kind: MigrationKind::Up,
+    }, Migration {
+        version: 3,
+        description: "add_moment_and_after",
+        // O que foi encaixado depois de um evento anda junto quando ele muda de horário ou de duração.
+        sql: r#"
+            ALTER TABLE items ADD COLUMN moment TEXT;
+            ALTER TABLE items ADD COLUMN after_id TEXT;
+            CREATE INDEX idx_items_after ON items(after_id);
+            CREATE TRIGGER items_follow_event
+            AFTER UPDATE OF date, time, duration_min ON items
+            WHEN NEW.type = 'event' AND OLD.date IS NOT NULL AND OLD.time IS NOT NULL
+                 AND NEW.date IS NOT NULL AND NEW.time IS NOT NULL
+                 AND (OLD.date <> NEW.date OR OLD.time <> NEW.time OR OLD.duration_min IS NOT NEW.duration_min)
+            BEGIN
+                UPDATE items SET (date, time) = (
+                    SELECT date(moved), strftime('%H:%M', moved) FROM (
+                        SELECT datetime(items.date || ' ' || items.time,
+                            (strftime('%s', NEW.date || ' ' || NEW.time) - strftime('%s', OLD.date || ' ' || OLD.time)
+                             + 60 * (COALESCE(NEW.duration_min, 60) - COALESCE(OLD.duration_min, 60))) || ' seconds') AS moved
+                    )
+                )
+                WHERE after_id = NEW.id AND status = 'open' AND date IS NOT NULL AND time IS NOT NULL;
+            END;
+        "#,
+        kind: MigrationKind::Up,
     }]
 }
 

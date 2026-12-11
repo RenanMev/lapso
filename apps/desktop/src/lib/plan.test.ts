@@ -1,6 +1,6 @@
 import { toHHMM, type Item } from "@lapso/core";
 import { describe, expect, it } from "vitest";
-import { freeSlots, planDay, plannable, suggest, usualDurations } from "./plan";
+import { freeSlots, planDay, plannable, suggest, usualDurations, whens, type When } from "./plan";
 
 const at = (hour: number, minute = 0) => new Date(2026, 11, 8, hour, minute);
 const today = "2026-12-08";
@@ -25,6 +25,8 @@ function item(id: string, overrides: Partial<Item> = {}): Item {
     updatedAt: "2026-12-01T12:00:00.000Z",
     completedAt: null,
     spentSec: 0,
+    moment: null,
+    afterId: null,
     ...overrides,
   };
 }
@@ -105,7 +107,7 @@ describe("planDay", () => {
     const curta = item("curta");
     const plan = planDay([longa, curta], [longa, curta], at(19));
     expect(plan.unfit).toEqual([longa]);
-    expect(plan.placed).toEqual([{ item: curta, time: "19:00", min: 30 }]);
+    expect(plan.placed).toMatchObject([{ item: curta, time: "19:00", min: 30 }]);
   });
 
   it("nada marcado não encaixa nada", () => {
@@ -170,5 +172,39 @@ describe("suggest", () => {
   it("dia cheio ou vazio não sugere nada", () => {
     expect(ids([item("a"), item("e", { type: "event", time: "08:00", durationMin: 720 })], at(8))).toEqual([]);
     expect(ids([], at(8))).toEqual([]);
+  });
+});
+
+describe("quando", () => {
+  const call = item("call", { type: "event", time: "10:00", durationMin: 60 });
+  const a = item("a");
+  const b = item("b");
+  const placed = (chosen: Item[], when: (i: Item) => When, others: Item[] = []) =>
+    planDay([call, ...others, ...chosen], chosen, at(8), new Map(), when).placed.map((p) => `${p.start} ${p.time} ${p.item.id}`);
+  const free = { moment: null, afterId: null };
+  const afterCall = { moment: "depois de call", afterId: "call" };
+  const lunch = { moment: "depois do almoço", afterId: null };
+
+  it("depois do evento, com o respiro, antes de encaixar o resto", () => {
+    expect(placed([a, b], (i) => (i === b ? afterCall : free))).toEqual(["11:15 11:15 b", "08:00 08:00 a"]);
+    expect(placed([a, b], () => afterCall)).toEqual(["11:15 11:15 a", "11:45 11:45 b"]);
+  });
+
+  it("o momento conta no que cabe, mas não ganha hora", () => {
+    expect(placed([a, b], (i) => (i === b ? lunch : free))).toEqual(["13:00 null b", "08:00 08:00 a"]);
+    const cheio = item("cheio", { type: "event", time: "12:00", durationMin: 480 });
+    const plan = planDay([call, cheio, a], [a], at(8), new Map(), () => lunch);
+    expect(plan.unfit).toEqual([a]);
+  });
+
+  it("quem tem lugar marcado não apaga o horário livre que vem antes", () => {
+    const longa = item("longa", { durationMin: 120 });
+    expect(placed([longa, a], (i) => (i === a ? lunch : free))).toEqual(["13:00 null a", "08:00 08:00 longa"]);
+  });
+
+  it("oferece os eventos de hoje e o momento que a tarefa já tem", () => {
+    const noite = item("noite", { moment: "antes de dormir" });
+    expect(whens(noite, [call, noite], at(8)).map((w) => w.moment)).toEqual([null, "depois de call", "depois do almoço", "antes de dormir"]);
+    expect(planDay([noite], [noite], at(8)).placed).toMatchObject([{ time: null, moment: "antes de dormir" }]);
   });
 });

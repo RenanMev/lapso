@@ -24,6 +24,7 @@ Regras:
 - date: YYYY-MM-DD, resolvida a partir de "agora". "quinta" é a próxima quinta; se hoje é quinta, é a da semana que vem, a não ser que diga "hoje" ou "nesta". Sem data no texto: null. Se a frase dá a data só para o primeiro item e os outros claramente pertencem ao mesmo contexto, repita a data.
 - time: HH:MM em 24h ou null. "às 3" sem período é 15:00. "de manhã" 09:00, "à tarde" 15:00, "à noite" 20:00.
 - durationMin: só se o texto disser, ou 60 para evento com hora sem duração. Caso contrário null.
+- moment: a situação que a pessoa usou no lugar da hora, como "depois do almoço" ou "antes de dormir", sem repetir no título. Caso contrário null.
 - area: trabalho, pessoal ou casa quando der pra inferir; senão null.
 - confidence: de 0 a 1, o quanto você tem certeza do tipo e da data. Use menos de 0.6 quando o texto for ambíguo, curto demais ou quando você precisou chutar.
 - Se a pessoa se corrigir ("amanhã, não, é hoje"), vale só a versão corrigida. A correção não vira outro item.
@@ -44,6 +45,7 @@ export function sanitize(items: ParsedItem[]): ParsedItem[] {
       title: it.title.trim(),
       date: it.date && DATE_RE.test(it.date) && toISODate(fromISODate(it.date)) === it.date ? it.date : null,
       time: it.time && TIME_RE.test(it.time) ? it.time.replace(/^\d:/, "0$&").slice(0, 5) : null,
+      moment: it.moment?.trim().slice(0, 60) || null,
       durationMin: it.durationMin && it.durationMin > 0 && it.durationMin <= 24 * 60 ? it.durationMin : null,
       confidence: Math.max(0, Math.min(1, it.confidence)),
     }))
@@ -210,7 +212,7 @@ export async function listAiModels(http: AiHttp, t: Omit<AiTarget, "model">): Pr
 const FORMAT = `
 
 Responda só com um JSON, sem nenhum texto antes ou depois, neste formato:
-{"items":[{"type":"task|event|reminder|note","title":"...","date":"YYYY-MM-DD ou null","time":"HH:MM ou null","durationMin":"número ou null","area":"trabalho|pessoal|casa ou null","confidence":0.9}]}`;
+{"items":[{"type":"task|event|reminder|note","title":"...","date":"YYYY-MM-DD ou null","time":"HH:MM ou null","durationMin":"número ou null","moment":"... ou null","area":"trabalho|pessoal|casa ou null","confidence":0.9}]}`;
 
 const { $schema: _, ...JSON_SCHEMA } = z.toJSONSchema(classifyResponseSchema, {
   override: ({ jsonSchema }) => {
@@ -276,6 +278,7 @@ const looseItemSchema = z.object({
   date: z.string().nullable().catch(null),
   time: z.string().nullable().catch(null),
   durationMin: z.coerce.number().int().nullable().catch(null),
+  moment: z.string().nullable().catch(null),
   area: z.enum(AREAS).nullable().catch(null),
   confidence: z.coerce.number().catch(0.5),
 });

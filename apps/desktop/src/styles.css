@@ -1162,29 +1162,74 @@ body.capture-body {
   overflow-wrap: anywhere;
 }
 
-.plan-task {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
+.plan-item {
   margin-bottom: 6px;
   border-radius: 10px;
   color: var(--muted);
   background: rgba(255, 255, 255, 0.02);
 }
 
-.plan-task:hover {
+.plan-task {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+}
+
+.plan-item:hover {
   background: rgba(255, 255, 255, 0.04);
 }
 
-.plan-task[aria-pressed="true"] {
+.plan-item.on {
   color: var(--text);
   background: rgba(255, 255, 255, 0.06);
 }
 
 .plan-task small {
   display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.plan-when {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 52px);
+  margin: -4px 0 8px 36px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+
+.plan-when:hover,
+.plan-when[aria-expanded="true"] {
+  color: var(--text);
+}
+
+.plan-when svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.plan-item .choices {
+  padding: 0 14px 12px 44px;
+}
+
+.plan-item .choices .btn {
+  margin: 0;
+  padding: 5px 10px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.plan-row small {
   font-size: 12px;
   color: var(--muted);
 }

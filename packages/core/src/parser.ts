@@ -81,6 +81,13 @@ const NUMBER_WORDS: Record<string, number> = {
   nove: 9, dez: 10, onze: 11, doze: 12, quinze: 15, vinte: 20, trinta: 30, meia: 0.5,
 };
 
+/** Situações que servem de momento. Lista curta de propósito: na dúvida, o texto fica no título. */
+const SITUATIONS = [
+  "(?:do|de|da) (?:almoco|jantar|janta|lanche|cafe(?: da manha)?|banho|trabalho|servico|expediente|aula|escola|faculdade|academia|treino|reuniao|consulta|terapia|missa|culto)",
+  "de (?:almocar|jantar|acordar|levantar|dormir|deitar|trabalhar|treinar)",
+  "de (?:sair|chegar)(?: (?:de casa|em casa|do trabalho))?",
+].join("|");
+
 const HOURS = "uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze";
 
 const toNumber = (s: string): number => NUMBER_WORDS[s] ?? Number(s.replace(",", "."));
@@ -127,6 +134,8 @@ interface Extraction {
   spans: Array<[number, number]>;
   /** Período do dia citado sem hora exata ("de manhã", "à noite"). */
   periodHint: string | null;
+  /** Onde está o momento ("depois do almoço"). */
+  moment: [number, number] | null;
 }
 
 const PREP_DATE = "(?:\\b(?:na|no|nesta|nessa|neste|nesse|esta|essa|este|esse|em|para|pra|pro|ate|a partir de|dia)\\s+)?";
@@ -149,7 +158,7 @@ function nextWeekday(now: Date, target: number, allowToday: boolean): Date {
 }
 
 function extract(norm: string, now: Date): Extraction {
-  const ex: Extraction = { date: null, time: null, durationMin: null, spans: [], periodHint: null };
+  const ex: Extraction = { date: null, time: null, durationMin: null, spans: [], periodHint: null, moment: null };
   // Cópia que vai sendo "apagada" para que um trecho não seja usado duas vezes.
   let work = norm;
 
@@ -325,6 +334,12 @@ function extract(norm: string, now: Date): Extraction {
     if (!ex.time) ex.time = { manha: "09:00", tarde: "15:00", noite: "20:00" }[period[1] as "manha"];
   }
 
+  // Momento: só no fim da frase ou antes do verbo, para não cortar "depois da reunião com a Ana".
+  const moment = take(
+    new RegExp(`\\b(?:logo\\s+)?(?:antes|depois) (?:${SITUATIONS})(?=\\s*(?:$|[.,;!?)]|(?:${VERB_RE})\\b))`),
+  );
+  if (moment) ex.moment = [moment.index, moment.index + moment[0].length];
+
   return ex;
 }
 
@@ -406,8 +421,11 @@ function cleanTitle(original: string, spans: Array<[number, number]>, prefixLen:
 export function parseSegment(text: string, now: Date, inheritedDate: string | null = null): ParsedItem {
   const norm = normalize(text);
   const ex = extract(norm, now);
-  const cls = classify(norm, ex.time !== null);
-  const area = detectArea(norm);
+  // O momento não diz o que o item é: "pão depois da aula" não é uma aula.
+  const subject = ex.moment ? norm.slice(0, ex.moment[0]).padEnd(ex.moment[1]) + norm.slice(ex.moment[1]) : norm;
+  const cls = classify(subject, ex.time !== null);
+  const area = detectArea(subject);
+  let moment = ex.moment && text.slice(...ex.moment).toLowerCase();
 
   let date = ex.date;
   let confidence = cls.confidence;
@@ -423,6 +441,7 @@ export function parseSegment(text: string, now: Date, inheritedDate: string | nu
   if (title.length < 2) {
     title = text.trim();
     confidence = Math.min(confidence, 0.3);
+    moment = null;
   }
 
   let durationMin = ex.durationMin;
@@ -434,6 +453,7 @@ export function parseSegment(text: string, now: Date, inheritedDate: string | nu
     date,
     time: ex.time,
     durationMin,
+    moment,
     area,
     confidence: Math.round(Math.min(confidence, 0.95) * 100) / 100,
   };
