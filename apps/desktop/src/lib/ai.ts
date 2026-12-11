@@ -28,27 +28,29 @@ export async function getAiConfig(): Promise<AiConfig | null> {
 export class AiOffline extends Error {}
 
 export const aiHttp =
-  (key?: string): AiHttp =>
+  (key?: string, signal?: AbortSignal): AiHttp =>
   async (req) => {
-    try {
-      return await invoke("ai_request", { req: { ...req, key } });
-    } catch (e) {
+    signal?.throwIfAborted();
+    const request = invoke<Awaited<ReturnType<AiHttp>>>("ai_request", { req: { ...req, key } }).catch((e: unknown) => {
       throw new AiOffline(String(e));
-    }
+    });
+    if (!signal) return request;
+
+    return new Promise((resolve, reject) => {
+      const abort = () => reject(signal.reason);
+      signal.addEventListener("abort", abort, { once: true });
+      void request.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+    });
   };
 
 export const listModels = (target: Omit<AiTarget, "model">, key?: string) => listAiModels(aiHttp(key), target);
 
-const aborted = (signal: AbortSignal) =>
-  new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
-
 export function classifyRemote(cfg: AiConfig, text: string, at: Date, signal?: AbortSignal): Promise<ParsedItem[]> {
-  const result = classifyWithAi(aiHttp(cfg.key), cfg, {
+  return classifyWithAi(aiHttp(cfg.key, signal), cfg, {
     text,
     now: toLocalStamp(at),
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   });
-  return signal ? Promise.race([result, aborted(signal)]) : result;
 }
 
 // ---------------------------------------------------------------------------

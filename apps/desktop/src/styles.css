@@ -1221,7 +1221,7 @@ body.capture-body {
 }
 
 .picker-btn.empty .ti {
-  color: var(--dim);
+  color: var(--muted);
 }
 
 .picker-btn > svg:last-child {

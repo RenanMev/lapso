@@ -270,7 +270,7 @@ function openAiText(body: unknown): string {
 
 const looseItemSchema = z.object({
   type: z.enum(ITEM_TYPES),
-  title: z.string(),
+  title: z.string().trim().min(1),
   date: z.string().nullable().catch(null),
   time: z.string().nullable().catch(null),
   durationMin: z.coerce.number().int().nullable().catch(null),
@@ -278,11 +278,11 @@ const looseItemSchema = z.object({
   confidence: z.coerce.number().catch(0.5),
 });
 
+const looseResponseSchema = z.object({ items: z.array(looseItemSchema) });
+
 export function parseAiItems(text: string): ParsedItem[] {
   const clean = text.replace(/<think>[\s\S]*?<\/think>/g, "");
-  const { items: list } = json(clean.slice(clean.indexOf("{"), clean.lastIndexOf("}") + 1)) as { items?: unknown };
-  if (!Array.isArray(list)) throw new ClassifyError("unparsed");
-  const items = list.flatMap((it) => looseItemSchema.safeParse(it).data ?? []);
-  if (list.length && !items.length) throw new ClassifyError("unparsed");
-  return items;
+  const result = looseResponseSchema.safeParse(json(clean.slice(clean.indexOf("{"), clean.lastIndexOf("}") + 1)));
+  if (!result.success) throw new ClassifyError("unparsed");
+  return result.data.items;
 }
