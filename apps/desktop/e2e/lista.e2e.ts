@@ -63,7 +63,12 @@ test("Planejar o dia dá horário ao que foi marcado", async ({ open, lapso }) =
   const page = await open();
 
   await page.keyboard.press("p");
-  await page.getByRole("button", { name: "Estudar inglês" }).click();
+  const study = page.getByRole("button", { name: "Estudar inglês" });
+  await expect(study).toHaveAttribute("aria-pressed", "true");
+  await study.click();
+  await expect(study).toHaveAttribute("aria-pressed", "false");
+  await study.click();
+  expect(lapso.query("SELECT title FROM items WHERE time IS NOT NULL")).toHaveLength(1);
   await expect(page.getByRole("status")).toContainText("Cabe com folga");
   await page.getByRole("button", { name: "Arrumar a casa inteira" }).click();
   await expect(page.getByRole("status")).toContainText("1 item não cabe hoje");
@@ -73,8 +78,22 @@ test("Planejar o dia dá horário ao que foi marcado", async ({ open, lapso }) =
   expect(lapso.query("SELECT title, time FROM items ORDER BY time")).toEqual([
     { title: "Arrumar a casa inteira", time: null },
     { title: "Call com o cliente", time: "14:30" },
-    { title: "Estudar inglês", time: "15:30" },
+    { title: "Estudar inglês", time: "15:45" },
   ]);
+});
+
+test("Planejar usa o tempo que a tarefa costuma levar", async ({ open, lapso }) => {
+  for (const day of ["01", "02"])
+    lapso.add({ title: "estudar ingles", status: "done", spent_sec: 3000, completed_at: `2026-12-${day}T12:00:00.000Z` });
+  lapso.add({ title: "Estudar inglês", date: TODAY });
+  const page = await open();
+  await page.keyboard.press("p");
+  await expect(page.getByRole("button", { name: "Estudar inglês" })).toContainText(/costuma levar.*50 min/);
+  await page.getByRole("button", { name: "Começar o dia" }).click();
+  const item = () => lapso.query("SELECT time, duration_min FROM items WHERE status = 'open'")[0];
+  await expect.poll(item).toEqual({ time: "14:30", duration_min: 50 });
+  await page.keyboard.press("Control+z");
+  await expect.poll(item).toEqual({ time: null, duration_min: null });
 });
 
 test("o que ficou pra trás tem três saídas, e todas desfazem", async ({ open, lapso }) => {

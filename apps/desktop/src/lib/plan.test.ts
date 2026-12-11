@@ -1,6 +1,6 @@
 import { toHHMM, type Item } from "@lapso/core";
 import { describe, expect, it } from "vitest";
-import { freeSlots, planDay, plannable } from "./plan";
+import { freeSlots, planDay, plannable, suggest, usualDurations } from "./plan";
 
 const at = (hour: number, minute = 0) => new Date(2026, 11, 8, hour, minute);
 const today = "2026-12-08";
@@ -96,8 +96,8 @@ describe("planDay", () => {
     const longa = item("longa", { durationMin: 60 });
     const curta = item("curta");
     const items = [call, longa, curta];
-    expect(times(items, [longa, curta], at(14, 21))).toEqual(["16:00 longa", "14:30 curta"]);
-    expect(planDay(items, [longa, curta], at(14, 21))).toMatchObject({ usedMin: 90, freeMin: 270, unfit: [] });
+    expect(times(items, [longa, curta], at(14, 21))).toEqual(["16:15 longa", "14:30 curta"]);
+    expect(planDay(items, [longa, curta], at(14, 21))).toMatchObject({ usedMin: 90, freeMin: 255, unfit: [] });
   });
 
   it("separa o que não cabe, sem parar de encaixar o resto", () => {
@@ -105,10 +105,70 @@ describe("planDay", () => {
     const curta = item("curta");
     const plan = planDay([longa, curta], [longa, curta], at(19));
     expect(plan.unfit).toEqual([longa]);
-    expect(plan.placed).toEqual([{ item: curta, time: "19:00" }]);
+    expect(plan.placed).toEqual([{ item: curta, time: "19:00", min: 30 }]);
   });
 
   it("nada marcado não encaixa nada", () => {
     expect(planDay([item("a")], [], at(8))).toEqual({ placed: [], unfit: [], usedMin: 0, freeMin: 720 });
+  });
+});
+
+describe("respiro", () => {
+  const call = item("call", { type: "event", time: "18:00", durationMin: 60 });
+
+  it("depois de evento conta no que cabe, e só ao planejar", () => {
+    const tarefa = item("tarefa", { durationMin: 60 });
+    expect(planDay([call, tarefa], [tarefa], at(18)).unfit).toEqual([tarefa]);
+    expect(slots([call], at(18))).toEqual(["19:00-20:00"]);
+  });
+
+  it("não vale depois de tarefa", () => {
+    const marcada = item("marcada", { time: "18:00", durationMin: 60 });
+    const tarefa = item("tarefa", { durationMin: 60 });
+    expect(times([marcada, tarefa], [tarefa], at(18))).toEqual(["19:00 tarefa"]);
+  });
+});
+
+describe("usualDurations", () => {
+  const done = (title: string, min: number, durationMin: number | null = null) => ({ title, spentSec: min * 60, durationMin });
+  const map = (...list: Array<ReturnType<typeof done>>) => [...usualDurations(list)];
+
+  it("precisa de duas vezes, sem diferenciar maiúsculas e acentos", () => {
+    expect(map(done("Estudar inglês", 50))).toEqual([]);
+    expect(map(done("Estudar inglês", 50), done("estudar  INGLES", 40))).toEqual([["estudar ingles", { min: 45, measured: true }]]);
+  });
+
+  it("usa as três últimas, e nunca menos de 5 minutos", () => {
+    expect(map(done("a", 30), done("a", 30), done("a", 30), done("a", 300))).toEqual([["a", { min: 30, measured: true }]]);
+    expect(map(done("a", 1), done("a", 1))).toEqual([["a", { min: 5, measured: true }]]);
+  });
+
+  it("a duração guardada no fim do foco vale mais", () => {
+    expect(map(done("a", 41, 40), done("a", 90), done("a", 90))).toEqual([["a", { min: 40, measured: false }]]);
+  });
+
+  it("a duração prevista que não se confirmou não vira regra", () => {
+    expect(map(done("a", 60, 30), done("a", 60, 30))).toEqual([["a", { min: 60, measured: true }]]);
+  });
+
+  it("muda o encaixe, menos quando a tarefa já diz quanto leva", () => {
+    const usual = usualDurations([done("a", 90), done("a", 90)]);
+    const livre = item("1", { title: "A" });
+    const dita = item("2", { title: "a", durationMin: 15 });
+    expect(planDay([livre, dita], [livre, dita], at(9), usual).placed.map((p) => [p.time, p.min])).toEqual([["09:00", 90], ["10:30", 15]]);
+  });
+});
+
+describe("suggest", () => {
+  const ids = (items: Item[], now: Date) => suggest(items, now, new Map()).map((i) => i.id);
+
+  it("marca as três primeiras que cabem", () => {
+    const items = [item("a"), item("enorme", { durationMin: 900 }), item("b"), item("c"), item("d")];
+    expect(ids(items, at(9))).toEqual(["a", "b", "c"]);
+  });
+
+  it("dia cheio ou vazio não sugere nada", () => {
+    expect(ids([item("a"), item("e", { type: "event", time: "08:00", durationMin: 720 })], at(8))).toEqual([]);
+    expect(ids([], at(8))).toEqual([]);
   });
 });

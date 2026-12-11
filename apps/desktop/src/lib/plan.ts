@@ -4,6 +4,9 @@ import { bounds, buildView, durationOf } from "./views";
 const DAY_START = "08:00";
 const DAY_END = "20:00";
 const STEP_MS = 15 * 60_000;
+/** Respiro depois de cada evento, ao planejar. */
+const REST_MIN = 15;
+const SUGGESTED = 3;
 
 export interface Slot {
   start: Date;
@@ -11,7 +14,7 @@ export interface Slot {
 }
 
 export interface DayPlan {
-  placed: Array<{ item: Item; time: string }>;
+  placed: Array<{ item: Item; time: string; min: number }>;
   unfit: Item[];
   usedMin: number;
   freeMin: number;
@@ -26,12 +29,55 @@ export function agenda(items: Item[], now: Date): Item[] {
     .sort((a, b) => a.time!.localeCompare(b.time!));
 }
 
-export function freeSlots(items: Item[], now: Date): Slot[] {
+/** Tarefa já feita, com o tempo que levou. */
+export type DoneTask = Pick<Item, "title" | "durationMin" | "spentSec">;
+
+export interface Usual {
+  min: number;
+  /** Veio de mais de uma vez, e não de uma duração que a pessoa guardou. */
+  measured: boolean;
+}
+
+const titleKey = (title: string) =>
+  title.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim().replace(/\s+/g, " ");
+
+const toFive = (sec: number) => Math.max(5, Math.round(sec / 300) * 5);
+
+/** Quanto cada tarefa costuma levar, pelo título. `done` vem da mais recente para a mais antiga. */
+export function usualDurations(done: DoneTask[]): Map<string, Usual> {
+  const usual = new Map<string, Usual>();
+  const byTitle = new Map<string, DoneTask[]>();
+  for (const task of done) {
+    const key = titleKey(task.title);
+    byTitle.set(key, [...(byTitle.get(key) ?? []), task]);
+  }
+  for (const [key, all] of byTitle) {
+    const last = all.slice(0, 3);
+    // No fim do foco, a pessoa guardou o tempo que levou: vale o que ela disse.
+    const kept = last[0]!.durationMin === toFive(last[0]!.spentSec) ? last[0]!.durationMin : null;
+    if (kept !== null) usual.set(key, { min: kept, measured: false });
+    else if (last.length > 1) {
+      usual.set(key, { min: toFive(last.reduce((sum, t) => sum + t.spentSec, 0) / last.length), measured: true });
+    }
+  }
+  return usual;
+}
+
+export const usualOf = (i: Item, usual: ReadonlyMap<string, Usual>) =>
+  i.durationMin === null ? usual.get(titleKey(i.title)) : undefined;
+
+export const minutesOf = (i: Item, usual: ReadonlyMap<string, Usual>) => usualOf(i, usual)?.min ?? durationOf(i);
+
+export function freeSlots(items: Item[], now: Date, restMin = 0): Slot[] {
   const day = toISODate(now);
   const dayEnd = at(day, DAY_END);
   let cursor = Math.max(at(day, DAY_START).getTime(), Math.ceil(now.getTime() / STEP_MS) * STEP_MS);
   const slots: Slot[] = [];
-  for (const { start, end } of [...agenda(items, now).map((i) => bounds(i)!), { start: dayEnd, end: dayEnd }]) {
+  const busy = agenda(items, now).map((i) => {
+    const { start, end } = bounds(i)!;
+    return { start, end: i.type === "event" ? new Date(end.getTime() + restMin * 60_000) : end };
+  });
+  for (const { start, end } of [...busy, { start: dayEnd, end: dayEnd }]) {
     const slotEnd = Math.min(start.getTime(), dayEnd.getTime());
     if (slotEnd > cursor) slots.push({ start: new Date(cursor), end: new Date(slotEnd) });
     cursor = Math.max(cursor, end.getTime());
@@ -46,8 +92,8 @@ export function plannable(items: Item[], now: Date): Item[] {
     .filter((i) => i.type !== "event");
 }
 
-export function planDay(items: Item[], chosen: Item[], now: Date): DayPlan {
-  const slots = freeSlots(items, now).map((s) => ({ start: s.start.getTime(), end: s.end.getTime() }));
+export function planDay(items: Item[], chosen: Item[], now: Date, usual: ReadonlyMap<string, Usual> = new Map()): DayPlan {
+  const slots = freeSlots(items, now, REST_MIN).map((s) => ({ start: s.start.getTime(), end: s.end.getTime() }));
   const plan: DayPlan = {
     placed: [],
     unfit: [],
@@ -55,15 +101,25 @@ export function planDay(items: Item[], chosen: Item[], now: Date): DayPlan {
     freeMin: slots.reduce((sum, s) => sum + (s.end - s.start) / 60_000, 0),
   };
   for (const item of chosen) {
-    const min = durationOf(item);
+    const min = minutesOf(item, usual);
     const slot = slots.find((s) => s.end - s.start >= min * 60_000);
     if (!slot) {
       plan.unfit.push(item);
       continue;
     }
-    plan.placed.push({ item, time: toHHMM(new Date(slot.start)) });
+    plan.placed.push({ item, time: toHHMM(new Date(slot.start)), min });
     plan.usedMin += min;
     slot.start += min * 60_000;
   }
   return plan;
+}
+
+/** As primeiras tarefas da lista que cabem juntas no dia. */
+export function suggest(items: Item[], now: Date, usual: ReadonlyMap<string, Usual>): Item[] {
+  const chosen: Item[] = [];
+  for (const task of plannable(items, now)) {
+    if (chosen.length === SUGGESTED) break;
+    if (!planDay(items, [...chosen, task], now, usual).unfit.length) chosen.push(task);
+  }
+  return chosen;
 }

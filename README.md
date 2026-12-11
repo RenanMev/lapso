@@ -38,7 +38,7 @@ O que está acontecendo agora, o que vem depois e o que não tem hora marcada, c
 
 ### Planejar o dia
 
-Aperte `P`, marque o que entra hoje e veja se cabe. O Lapso encaixa as tarefas nos seus horários livres e avisa quando algo não cabe.
+Aperte `P` e veja um dia que cabe: o Lapso já marca até três tarefas, e você troca como quiser. Ele usa o tempo que cada uma costuma levar, encaixa nos horários livres, deixa um respiro depois de cada evento e avisa quando algo não cabe.
 
 <img src="docs/imagens/planejar.png" alt="Tela Planejar o dia: à esquerda, quatro tarefas marcadas, uma delas com o aviso Não cabe hoje; à direita, os horários do dia com as outras três encaixadas.">
 

@@ -2,6 +2,7 @@
 import { addDays, toHHMM, toISODate, type Item } from "@lapso/core";
 import { writeItem } from "./db";
 import type { DayPlan } from "./plan";
+import { durationOf } from "./views";
 
 interface Snapshot {
   label: string;
@@ -67,10 +68,11 @@ export const bringToToday = (i: Item) =>
   }));
 
 export const startDay = (placed: DayPlan["placed"]) =>
-  mutate("Dia planejado", placed.map((p) => p.item), (i) => ({
-    date: today(),
-    time: placed.find((p) => p.item.id === i.id)!.time,
-  }));
+  mutate("Dia planejado", placed.map((p) => p.item), (i) => {
+    const { time, min } = placed.find((p) => p.item.id === i.id)!;
+    // O tempo que costuma levar passa a valer, senão outra coisa caberia por cima.
+    return { date: today(), time, ...(min !== durationOf(i) && { durationMin: min }) };
+  });
 
 /** Tirar do Inbox com a data escolhida. */
 export const decide = ({ date, time }: Pick<Item, "date" | "time">) => (i: Item) =>
