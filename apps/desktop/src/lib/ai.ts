@@ -53,6 +53,7 @@ export async function request(command: string, req: object, signal?: AbortSignal
   try {
     return await invoke(command, { req: { ...req, id } });
   } catch (e) {
+    signal?.throwIfAborted();
     throw e === "timeout" ? new AiSlow() : new AiOffline(String(e));
   } finally {
     signal?.removeEventListener("abort", cancel);
