@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { toISODate, type Item } from "@lapso/core";
 import { loadItems, onChanged } from "../lib/db";
-import { dayText, inboxCount, remainingToday } from "../lib/views";
+import { buildView, dayText, focusText, inboxCount, remainingToday } from "../lib/views";
 
 const ROWS = 4;
 
@@ -19,11 +19,13 @@ export function Tray() {
         (error) => console.warn("Falha ao ler os itens", error),
       );
     void load();
+    const tick = setInterval(() => setState((s) => ({ ...s, now: new Date() })), 15_000);
     const unChanged = onChanged(load);
     const unFocus = win.onFocusChanged(({ payload }) => payload && load());
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && win.hide();
     window.addEventListener("keydown", onKey);
     return () => {
+      clearInterval(tick);
       unChanged.then((f) => f());
       unFocus.then((f) => f());
       window.removeEventListener("keydown", onKey);
@@ -33,6 +35,7 @@ export function Tray() {
   const { items, now } = state;
   const today = toISODate(now);
   const list = items ? remainingToday(items, now) : [];
+  const focus = items && buildView("today", items, now, null).focus;
   const inbox = items ? inboxCount(items) : 0;
   const more = list.length - ROWS;
 
@@ -49,6 +52,7 @@ export function Tray() {
             <span className="tm">{item.time}</span>
             <span className="mark">{item.type === "event" ? <i className="evbar" /> : <i className="dot" />}</span>
             <span className="ti">{item.title}</span>
+            {item === focus?.item && <span className="end">{focusText(focus, now)}</span>}
           </li>
         ))}
         {items && !list.length && <li className="empty">Nada mais pra hoje.</li>}

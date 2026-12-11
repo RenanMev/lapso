@@ -1,4 +1,4 @@
-import { addDays, at, daysBetween, formatDay, formatDayLong, fromISODate, toISODate, type Area, type Item } from "@lapso/core";
+import { addDays, at, daysBetween, formatDay, formatDayLong, formatDuration, fromISODate, toISODate, type Area, type Item } from "@lapso/core";
 
 export type View = "today" | "inbox" | "upcoming" | "notes";
 
@@ -182,6 +182,16 @@ export function navigable(model: ViewModel, collapsed: Set<string>): Item[] {
 export function remainingToday(items: Item[], now: Date): Item[] {
   const day = toISODate(now);
   return navigable(today(items, now), new Set(["done"])).filter((i) => i.date === day);
+}
+
+function minutesText(min: number): string {
+  return min < 60 ? `${Math.max(1, min)} min` : formatDuration(min);
+}
+
+/** "em 39 min" ou, se já começou, "até 16:00". */
+export function focusText({ kind, start, end }: Focus, now: Date): string {
+  if (kind === "current") return `até ${end.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+  return `em ${minutesText(Math.ceil((start.getTime() - now.getTime()) / 60_000))}`;
 }
 
 export function inboxCount(all: Item[]): number {
