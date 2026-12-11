@@ -182,6 +182,17 @@ svg.i {
   stroke-width: 2.4;
 }
 
+.pill b,
+.card .sb b {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.pill b,
+.pill .m {
+  flex: none;
+}
+
 .pill .m {
   color: var(--muted);
 }

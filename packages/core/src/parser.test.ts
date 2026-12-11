@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { needsAi } from "./needsAi";
 import { parse, splitSegments } from "./parser";
 import { destinationFor } from "./route";
 
@@ -59,6 +60,22 @@ describe("parse", () => {
     expect(one("aniversário da mãe 20 de janeiro").date).toBe("2027-01-20");
     expect(one("pagar aluguel dia 10").date).toBe("2026-12-10");
     expect(one("pagar aluguel dia 5").date).toBe("2027-01-05");
+  });
+
+  it.each([
+    ["reunião de alinhamento daq 15 minutos", "14:45"],
+    ["reuniao de alinhamento daq a 15 min", "14:45"],
+    ["reunião de alinhamento daki uns quinze minutinhos", "14:45"],
+    ["reunião de alinhamento daqui a vinte e cinco minutos", "14:55"],
+    ["reunião de alinhamento daqui a 1h30", "16:00"],
+    ["reunião de alinhamento daqui a uma hora e meia", "16:00"],
+    ["reunião de alinhamento daqui a 2 horas e 15 minutos", "16:45"],
+    ["reunião de alinhamento daqui a 2h", "16:30"],
+    ["reunião de alinhamento daqui a meia hora", "15:00"],
+  ])("%s começa às %s", (text, time) => {
+    const item = one(text);
+    expect(item).toMatchObject({ type: "event", title: "Reunião de alinhamento".replace("ã", text.includes("ã") ? "ã" : "a"), date: "2026-12-08", time, durationMin: 60 });
+    expect(needsAi(text, [item])).toBe(false);
   });
 
   it("relativos", () => {

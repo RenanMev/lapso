@@ -23,6 +23,7 @@ Regras:
 - title: curto, em português, começando com maiúscula, sem a data e a hora e sem "lembrar de". Preserve nomes próprios e gírias da pessoa ("boleto da net").
 - date: YYYY-MM-DD, resolvida a partir de "agora". "quinta" é a próxima quinta; se hoje é quinta, é a da semana que vem, a não ser que diga "hoje" ou "nesta". Sem data no texto: null. Se a frase dá a data só para o primeiro item e os outros claramente pertencem ao mesmo contexto, repita a data.
 - time: HH:MM em 24h ou null. "às 3" sem período é 15:00. "de manhã" 09:00, "à tarde" 15:00, "à noite" 20:00.
+- "daqui a 15 min", "daq 15 min" e "em 15 min" dizem quando começa: some a "agora" e preencha date e time. Não é duração.
 - durationMin: só se o texto disser, ou 60 para evento com hora sem duração. Caso contrário null.
 - moment: a situação que a pessoa usou no lugar da hora, como "depois do almoço" ou "antes de dormir", sem repetir no título. Caso contrário null.
 - area: trabalho, pessoal ou casa quando der pra inferir; senão null.

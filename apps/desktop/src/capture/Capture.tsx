@@ -25,6 +25,8 @@ import { useVoice } from "./useVoice";
 /** Igual à largura da janela `capture` no tauri.conf.json: a barra tem 620 e o resto é a sombra. */
 const WIDTH = 668;
 const CONFIRM_MS = 700;
+/** Com horário, dá tempo de conferir se o Lapso entendeu certo. */
+const CONFIRM_TIME_MS = 2200;
 /** Pausa na digitação antes de pedir a prévia da IA. */
 const AI_DEBOUNCE_MS = 550;
 
@@ -37,8 +39,8 @@ interface AiPreview {
 
 function when(item: ParsedItem, today: string): string {
   const parts: string[] = [];
-  if (item.date) parts.push(formatDay(item.date, today));
-  if (item.time) parts.push(item.time);
+  const day = item.date && formatDay(item.date, today);
+  if (day || item.time) parts.push([day, item.time].filter(Boolean).join(" às "));
   if (item.durationMin && item.time) parts.push(formatDuration(item.durationMin));
   if (item.moment) parts.push(item.moment);
   return parts.join(" · ");
@@ -46,6 +48,7 @@ function when(item: ParsedItem, today: string): string {
 
 interface Saved {
   title: string;
+  when: string;
   detail: string;
   /** Quantos itens além do primeiro. */
   more: number;
@@ -230,16 +233,16 @@ export function Capture() {
       savingRef.current = true;
       setSaving(true);
       setSaveError(false);
-      let confirmation: Saved = { title: "Salvo no Inbox", detail: "· sem IA", more: 0 };
+      let confirmation: Saved = { title: "Salvo no Inbox", when: "", detail: "· sem IA", more: 0 };
       try {
         if (useAi && preview.length > 0) {
           const items = await saveCapture(trimmed, preview, aiFresh ? "done" : askAi ? "pending" : "skipped");
           if (!items.length) throw new Error("Nenhum item foi salvo");
           const first = preview[0]!;
-          const time = when(first, today);
           confirmation = {
             title: first.title,
-            detail: `${time && `· ${time} `}→ ${destinationText(first, today)}`,
+            when: when(first, today),
+            detail: `→ ${destinationText(first, today)}`,
             more: items.length - 1,
           };
         } else {
@@ -258,7 +261,7 @@ export function Capture() {
       setSaved(confirmation);
       confirmationTimer.current = setTimeout(() => {
         if (generation === generationRef.current) close();
-      }, CONFIRM_MS);
+      }, useAi && preview[0]?.time ? CONFIRM_TIME_MS : CONFIRM_MS);
     },
     [trimmed, preview, today, aiFresh, askAi, close],
   );
@@ -290,9 +293,9 @@ export function Capture() {
             <span className="ck">
               <Icon name="check" />
             </span>
-            <span className="msg">
-              {saved.title} <span className="m">{saved.detail}</span>
-            </span>
+            <span className="msg">{saved.title}</span>
+            {saved.when && <b>{saved.when}</b>}
+            <span className="m">{saved.detail}</span>
             {saved.more > 0 && <span className="m">+{saved.more}</span>}
           </div>
         ) : (
@@ -351,7 +354,7 @@ export function Capture() {
                       >
                         <span className="dot" role="img" aria-label={TYPE_LABEL[item.type]} title={TYPE_LABEL[item.type]} />
                         <span className="ti">{item.title}</span>
-                        <span className="sb">{when(item, today)}</span>
+                        <span className="sb">{item.time ? <b>{when(item, today)}</b> : when(item, today)}</span>
                         <span className="dest">
                           <Icon name="arrow" />
                           {destinationText(item, today)}
