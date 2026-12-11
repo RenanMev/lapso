@@ -97,12 +97,11 @@ export const aiHttp =
 export const listModels = (target: Omit<AiTarget, "model">, key?: string) => listAiModels(aiHttp(key), target);
 
 /** Pede à primeira IA. Se ela falhar, vai para a próxima. */
-export async function classifyRemote(ais: AiConfig[], text: string, at: Date, signal?: AbortSignal): Promise<AiUse & { items: ParsedItem[] }> {
-  const req = { text, now: toLocalStamp(at), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+export async function withFallback<T>(ais: AiConfig[], ask: (ai: AiConfig) => Promise<T>, signal?: AbortSignal) {
   const failed: string[] = [];
   for (const ai of ais) {
     try {
-      return { text, items: await classifyWithAi(aiHttp(ai.key, signal), ai, req), model: ai.model, failed };
+      return { result: await ask(ai), model: ai.model, failed };
     } catch (e) {
       signal?.throwIfAborted();
       failed.push(AI_PROVIDERS.find((p) => p.id === ai.provider)?.label ?? ai.provider);
@@ -110,6 +109,12 @@ export async function classifyRemote(ais: AiConfig[], text: string, at: Date, si
     }
   }
   throw new AiOffline();
+}
+
+export async function classifyRemote(ais: AiConfig[], text: string, at: Date, signal?: AbortSignal): Promise<AiUse & { items: ParsedItem[] }> {
+  const req = { text, now: toLocalStamp(at), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+  const { result, ...use } = await withFallback(ais, (ai) => classifyWithAi(aiHttp(ai.key, signal), ai, req), signal);
+  return { text, items: result, ...use };
 }
 
 // ---------------------------------------------------------------------------

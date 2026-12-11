@@ -27,6 +27,7 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
   const ai = useRef<AiSettingsHandle>(null);
   const audio = useRef<AiSettingsHandle>(null);
   const [auto, setAuto] = useState<boolean | null>(null);
+  const [chat, setChat] = useState(false);
   const [autostart, setAutostart] = useState(false);
   const [shortcut, setShortcut] = useState(status?.accelerator ?? "");
   const [shortcutError, setShortcutError] = useState<string | null>(null);
@@ -38,6 +39,7 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
 
   useEffect(() => {
     getSetting("ai_auto").then((v) => setAuto(v === "1"));
+    getSetting("ai_chat").then((v) => setChat(v === "1"));
     isEnabled().then(setAutostart).catch(() => setAutostart(false));
     getNoticeSettings().then(setNotices);
     getVoiceSettings().then((v) => {
@@ -66,6 +68,7 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
   const save = async () => {
     if (!(await ai.current?.save()) || !(await audio.current?.save())) return;
     await setSetting("ai_auto", auto ? "1" : "0");
+    await setSetting("ai_chat", chat ? "1" : "0");
     await saveNoticeSettings(notices);
     await setSetting("audio_mic", mic);
     try {
@@ -121,6 +124,15 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
           <input type="checkbox" checked={!!auto} onChange={(e) => setAuto(e.target.checked)} />
           Escolher o modelo por mim
         </label>
+        <div className="field">
+          <label className="check-field">
+            <input type="checkbox" checked={chat} onChange={(e) => setChat(e.target.checked)} aria-describedby="chat-help" />
+            Conversar e mudar meus itens
+          </label>
+          <span className="help" id="chat-help">
+            Para pedidos como “joga o resto pra amanhã”. A IA passa a receber os títulos e horários dos seus itens.
+          </span>
+        </div>
         <AiUses />
         <hr />
         <AiSettings ref={audio} kind={AUDIO_AI}>

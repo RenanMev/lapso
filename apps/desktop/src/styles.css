@@ -317,6 +317,30 @@ body.capture-body {
   animation: fade 0.25s ease-out;
 }
 
+.cap-talk {
+  display: grid;
+  gap: 8px;
+  padding: 4px 18px 14px;
+  font-size: 13.5px;
+}
+
+.cap-talk p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.cap-change {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 32px;
+  color: var(--muted);
+}
+
+.cap-change input {
+  accent-color: var(--text);
+}
+
 .cap-foot {
   display: flex;
   align-items: center;

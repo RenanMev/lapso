@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import {
   DESTINATION_LABEL,
@@ -15,10 +15,12 @@ import {
   toHHMM,
   toISODate,
   type ParsedItem,
+  type Turn,
 } from "@lapso/core";
 import { Icon } from "../app/Icon";
-import { classifyRemote, getTextAis, logAiUse, type AiConfig, type AiUse } from "../lib/ai";
-import { notifyChanged, saveCapture, saveRawToInbox } from "../lib/db";
+import { conversation, isAsk, type Change } from "../lib/agent";
+import { classifyRemote, explainAi, getTextAis, logAiUse, type AiConfig, type AiUse } from "../lib/ai";
+import { getSetting, notifyChanged, saveCapture, saveRawToInbox } from "../lib/db";
 import { toAccelerator } from "../lib/shortcut";
 import { Clock } from "./Clock";
 import { Wave } from "./Wave";
@@ -52,6 +54,15 @@ function when(item: ParsedItem, today: string): string {
     parts.push(late ? "aviso na hora" : `aviso às ${at}`);
   }
   return parts.join(" · ");
+}
+
+/** Um pedido à IA e o que ela propôs. */
+interface Talk {
+  turns: Turn[];
+  reply: string;
+  changes: Change[];
+  /** As mudanças que a pessoa desmarcou. */
+  off: number[];
 }
 
 interface Saved {
@@ -91,6 +102,11 @@ export function Capture() {
   const [ai, setAi] = useState<AiPreview | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [ais, setAis] = useState<AiConfig[]>([]);
+  const [chat, setChat] = useState(false);
+  const [talk, setTalk] = useState<Talk | null>(null);
+  const [thinking, setThinking] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const ask = useRef(conversation());
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const savingRef = useRef(false);
@@ -115,7 +131,8 @@ export function Capture() {
   const local = useMemo(() => (trimmed ? parse(trimmed) : []), [trimmed, today]);
   const aiFresh = ai !== null && ai.text === trimmed && ai.day === today;
   const preview = aiFresh ? ai.items : local;
-  const askAi = ais.length > 0 && needsAi(trimmed, local);
+  const asking = chat && ais.length > 0 && !chatError && (talk !== null || isAsk(trimmed));
+  const askAi = !asking && ais.length > 0 && needsAi(trimmed, local);
   const waiting = spoken && askAi && !aiFresh;
 
   const invalidate = useCallback(() => {
@@ -133,6 +150,10 @@ export function Capture() {
     setSaveError(false);
     setAi(null);
     setAiLoading(false);
+    setTalk(null);
+    setThinking(false);
+    setChatError(null);
+    ask.current = conversation();
     setSpoken(false);
     savingRef.current = false;
     setSaving(false);
@@ -151,8 +172,10 @@ export function Capture() {
     };
     const loadConfig = async () => {
       const generation = generationRef.current;
-      const found = await getTextAis();
-      if (generation === generationRef.current) setAis(found);
+      const [found, chatting] = await Promise.all([getTextAis(), getSetting("ai_chat")]);
+      if (generation !== generationRef.current) return;
+      setAis(found);
+      setChat(chatting === "1");
     };
     void loadConfig();
     const un1 = listen("capture:open", () => {
@@ -276,6 +299,33 @@ export function Capture() {
     [trimmed, preview, today, ai, ais, aiFresh, askAi, close],
   );
 
+  const send = async () => {
+    const generation = generationRef.current;
+    const turns: Turn[] = [...(talk ? [...talk.turns, { role: "assistant" as const, text: talk.reply }] : []), { role: "user", text: trimmed }];
+    setThinking(true);
+    try {
+      const { reply, changes, ...use } = await ask.current(ais, turns);
+      if (generation !== generationRef.current) return;
+      setTalk({ turns, reply, changes: [...(talk?.changes ?? []), ...changes], off: talk?.off ?? [] });
+      setText("");
+      void logAiUse(use);
+    } catch (e) {
+      if (generation === generationRef.current) setChatError(`${explainAi(e, false)} Enter anota como item.`);
+    } finally {
+      if (generation === generationRef.current) setThinking(false);
+    }
+  };
+
+  // Quem grava é a janela principal, para o Ctrl+Z de lá desfazer.
+  const apply = () => {
+    const chosen = talk!.changes.filter((_, i) => !talk!.off.includes(i));
+    if (!chosen.length) return close();
+    void emit("agent:apply", { changes: chosen, raw: talk!.turns[0]!.text });
+    setSaved({ title: "Pronto", when: "", detail: "· Ctrl Z desfaz no Lapso", more: 0 });
+    const generation = generationRef.current;
+    confirmationTimer.current = setTimeout(() => generation === generationRef.current && close(), CONFIRM_MS);
+  };
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
       e.preventDefault();
@@ -287,13 +337,15 @@ export function Capture() {
     } else if (e.key === "Enter" && e.target === inputRef.current) {
       e.preventDefault();
       if (voice.phase === "recording") voice.toggle();
-      else if (voice.phase === "idle") save(!(e.ctrlKey || e.metaKey));
+      else if (voice.phase !== "idle" || thinking) return;
+      else if (asking && !(e.ctrlKey || e.metaKey)) void (trimmed ? send() : talk && apply());
+      else save(!(e.ctrlKey || e.metaKey));
     }
   };
 
   const recording = voice.phase === "recording";
   const transcribing = voice.phase === "transcribing";
-  const analysing = ais.length > 0 && preview.length > 0;
+  const analysing = (ais.length > 0 && preview.length > 0) || asking;
 
   return (
     <div className="capture">
@@ -323,9 +375,10 @@ export function Capture() {
                 onChange={(e) => {
                   if (savingRef.current) return;
                   setText(e.target.value.replace(/\s*\n\s*/g, " "));
+                  setChatError(null);
                   setSpoken(false);
                 }}
-                placeholder={recording ? "Pode falar…" : transcribing ? "Só um instante…" : "O que tá na cabeça?"}
+                placeholder={recording ? "Pode falar…" : transcribing ? "Só um instante…" : talk ? "Responda, se quiser" : "O que tá na cabeça?"}
                 aria-label="Capturar"
                 spellCheck={false}
                 autoComplete="off"
@@ -345,12 +398,32 @@ export function Capture() {
               )}
             </div>
             {voice.phase !== "idle" && <Wave levels={voice.levels} reading={transcribing} />}
+            {chatError && (
+              <div className="capture-error" role="alert">
+                {chatError}
+              </div>
+            )}
             {saveError && (
               <div className="capture-error" role="alert">
                 Não foi possível salvar. Pressione Enter ou Ctrl+Enter para tentar novamente.
               </div>
             )}
-            {preview.length > 0 && (
+            {asking && talk && (
+              <div className="cap-body cap-talk" aria-live="polite">
+                <p>{talk.reply || "Pronto."}</p>
+                {talk.changes.map((c, i) => (
+                  <label key={i} className="cap-change">
+                    <input
+                      type="checkbox"
+                      checked={!talk.off.includes(i)}
+                      onChange={() => setTalk({ ...talk, off: talk.off.includes(i) ? talk.off.filter((x) => x !== i) : [...talk.off, i] })}
+                    />
+                    {c.text}
+                  </label>
+                ))}
+              </div>
+            )}
+            {preview.length > 0 && !asking && (
               <div className={`cap-body${aiLoading || waiting ? " reading" : ""}`} aria-live="polite">
                 {waiting && local.map((_, i) => <div key={`wait${i}`} className="card wait" aria-hidden />)}
                 {!waiting &&
@@ -385,6 +458,10 @@ export function Capture() {
                       "Transcrevendo…"
                     ) : voice.notice ? (
                       voice.notice.text
+                    ) : thinking ? (
+                      "A IA está vendo…"
+                    ) : asking ? (
+                      talk ? null : "Pedido para a IA"
                     ) : aiLoading || waiting ? (
                       "A IA está organizando…"
                     ) : aiFresh ? (
@@ -405,9 +482,15 @@ export function Capture() {
                         ? [["Enter", "terminar"], ["Esc", "cancelar"]]
                         : transcribing
                           ? [["Esc", "cancelar"]]
-                          : voice.notice || !trimmed
-                            ? []
-                            : [["Enter", "salvar"], ["Ctrl Enter", "só anotar"]]
+                          : asking && !trimmed
+                            ? talk?.changes.length
+                              ? [["Enter", "aplicar"], ["Esc", "fechar"]]
+                              : [["Esc", "fechar"]]
+                            : voice.notice || !trimmed
+                              ? []
+                              : asking
+                                ? [["Enter", "pedir"], ["Ctrl Enter", "só anotar"]]
+                                : [["Enter", "salvar"], ["Ctrl Enter", "só anotar"]]
                     }
                   />
                 </div>

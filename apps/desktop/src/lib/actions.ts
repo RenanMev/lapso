@@ -1,6 +1,7 @@
 /** Ações sobre itens. Toda ação guarda o estado anterior para o Ctrl+Z. */
 import { addDays, toHHMM, toISODate, type Item } from "@lapso/core";
-import { writeItem } from "./db";
+import { saveCapture, writeItem } from "./db";
+import type { Change } from "./agent";
 import type { DayPlan } from "./plan";
 import { durationOf } from "./views";
 
@@ -88,6 +89,21 @@ export const discard = (i: Item) => mutate("Descartado", [i], () => ({ status: "
 
 export const rename = (i: Item, title: string) =>
   mutate("Título editado", [i], () => ({ title: title.trim() || i.title, userEdited: true }));
+
+/** O que a pessoa confirmou de um pedido à IA. Um único Ctrl+Z desfaz tudo, inclusive o que foi criado. */
+export async function applyChanges(all: Item[], changes: Change[], raw: string): Promise<string> {
+  const label = changes.length === 1 ? "Feito pela IA" : `Feito pela IA: ${changes.length} mudanças`;
+  const patches = new Map(changes.filter((c) => c.id && Object.keys(c.patch).length).map((c) => [c.id!, c.patch]));
+  const items = all.filter((i) => patches.has(i.id));
+  if (items.length) await mutate(label, items, (i) => patches.get(i.id)!);
+  const news = changes.flatMap((c) => (c.create ? [c.create] : []));
+  if (news.length) {
+    const removed = (await saveCapture(raw, news, "skipped")).map((i) => ({ ...i, status: "discarded" as const }));
+    if (items.length) undoStack.at(-1)!.items.push(...removed);
+    else undoStack.push({ label, items: removed });
+  }
+  return label;
+}
 
 export async function undo(): Promise<string | null> {
   const snap = undoStack.pop();

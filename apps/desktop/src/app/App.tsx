@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { tinykeys } from "tinykeys";
 import { toISODate, type Area, type Item } from "@lapso/core";
 import * as actions from "../lib/actions";
+import type { Change } from "../lib/agent";
 import { processQueue } from "../lib/ai";
 import { syncVoiceShortcut } from "../lib/audio";
 import { addSpent, loadItems, onChanged } from "../lib/db";
@@ -190,6 +191,22 @@ export function App() {
       un.then((f) => f());
     };
   }, [goTo, showItem, persist, showToast]);
+
+  // O que a pessoa confirmou de um pedido à IA, na barra.
+  useEffect(() => {
+    const un = listen<{ changes: Change[]; raw: string }>("agent:apply", async ({ payload }) => {
+      const all = await loadItems();
+      const label = await persist(actions.applyChanges(all, payload.changes, payload.raw));
+      if (label === null) return;
+      showToast(label);
+      const focus = payload.changes.find((c) => c.focus);
+      const item = focus && all.find((i) => i.id === focus.id && i.status === "open");
+      if (item) setFocused(item);
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, [persist, showToast]);
 
   useEffect(() => {
     // Se a janela recarregou no meio de um foco, os avisos não ficam presos.

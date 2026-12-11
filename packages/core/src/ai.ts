@@ -189,7 +189,7 @@ export type AiHttp = (req: AiHttpRequest) => Promise<{ status: number; body: str
 
 const isAnthropic = (t: Pick<AiTarget, "provider">) => t.provider === "anthropic";
 
-async function send(http: AiHttp, t: Omit<AiTarget, "model">, path: string, body?: unknown) {
+export async function send(http: AiHttp, t: Omit<AiTarget, "model">, path: string, body?: unknown) {
   return http({
     url: t.baseUrl + path,
     auth: isAnthropic(t) ? "x-api-key" : "bearer",
@@ -253,6 +253,7 @@ const LESS_THINKING: Record<string, object> = {
   deepseek: { thinking: { type: "disabled" } },
   groq: { reasoning_effort: "low" },
 };
+export const lessThinking = (provider: string): object | undefined => LESS_THINKING[provider];
 const knownFormat = new Map<string, number>();
 
 export async function classifyWithAi(http: AiHttp, t: AiTarget, req: ClassifyRequest): Promise<ParsedItem[]> {
