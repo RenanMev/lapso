@@ -93,7 +93,7 @@ export const MAX_LEAD = 24 * 60;
 
 /** "me avisa 3 min antes", "avisar com meia hora de antecedência", "me lembra 10 min antes da reunião". */
 const LEAD_RE = new RegExp(
-  "(?:\\be\\s+)?(?:\\b(?:pra|para|quero)\\s+(?:que\\s+)?(?:(?:vc|voce)\\s+)?)?(?:\\bme\\s+)?\\b(?:avis|notif|lembr|alert|alarm)[a-z]*(?:[\\s-]+me)?" +
+  "(?:\\be\\s+)?(?:\\b(?:pra|para|quero)\\s+(?:que\\s+)?(?:(?:vc|voce)\\s+)?)?(?:\\bme\\s+)?\\b(?:avis|notif|lembr|alert|alarm|cham)[a-z]*(?:[\\s-]+me)?" +
     `\\s+(?:com\\s+)?(?:(?:uns|umas)\\s+)?(?<n>\\d+|${Object.keys(NUMBER_WORDS).join("|")})\\s*` +
     "(?:(?<hours>horas?|horinhas?|hs|hrs|h)(?:\\s*(?<mins>\\d{2})|\\s+e\\s+(?<half>meia))?|mins?|minutos?|minutinhos?)" +
     "\\s+(?:antes|de antecedencia)\\b" +
@@ -107,6 +107,21 @@ function leadOf(m: RegExpExecArray): number {
 
 /** "daqui a", "em" e como se escreve com pressa: "daq", "daki". */
 const FROM_NOW = "\\b(?:da(?:qui|qi|ki|q)\\s+(?:(?:a|ha)\\s+)?(?:(?:uns|umas)\\s+)?|em\\s+)";
+
+/** "me chama daqui a 1 min": o aviso com hora própria. Com outra hora na frase, vira antecedência. */
+const NOTICE_IN = new RegExp(
+  `(?:\\be\\s+)?(?:\\bme\\s+(?:avis|notif|lembr|alert|alarm|cham)[a-z]*|\\b(?:avis|notif|lembr|alert|alarm|cham)[a-z]*[\\s-]+me)\\s+${FROM_NOW}` +
+    `(?<n>\\d+|${Object.keys(NUMBER_WORDS).join("|")})\\s*(?:(?<hours>horas?|hs|hrs|h)|mins?|minutos?|minutinhos?)(?![a-z0-9:])`,
+);
+
+/** Minutos entre o aviso de "me chama daqui a N" e o começo do item. */
+function leadUntil(m: RegExpExecArray, date: string | null, time: string, now: Date): number {
+  const { n, hours } = m.groups!;
+  const at = now.getTime() + toNumber(n!) * (hours ? 60 : 1) * 60_000;
+  let start = new Date(`${date ?? toISODate(now)}T${time}`).getTime();
+  if (!date && start < now.getTime()) start += 86_400_000;
+  return Math.min(MAX_LEAD, Math.max(0, Math.round((start - at) / 60_000)));
+}
 
 const HOURS = "uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze";
 
@@ -204,6 +219,8 @@ function extract(norm: string, now: Date): Extraction {
     if (again && hasWord(norm.slice(0, lead.index), again[1]!)) ex.lead[1] += again[0].length;
     ex.spans = [ex.lead];
   }
+  const noticeIn = lead || NOTE_PREFIX.test(norm) ? null : take(NOTICE_IN);
+  if (noticeIn) ex.lead = [noticeIn.index, noticeIn.index + noticeIn[0].length];
 
   // Duração: "por 2h", "durante 30 min", "de 1 hora"
   const dur = take(
@@ -379,6 +396,20 @@ function extract(norm: string, now: Date): Extraction {
   );
   if (moment) ex.moment = [moment.index, moment.index + moment[0].length];
 
+  if (noticeIn) {
+    if (ex.time) ex.leadMin = leadUntil(noticeIn, ex.date, ex.time, now);
+    else {
+      // Sem outra hora, é a hora do próprio lembrete, e o verbo fica no título como antes.
+      const { n, hours } = noticeIn.groups!;
+      const t = new Date(now.getTime() + toNumber(n!) * (hours ? 60 : 1) * 60_000);
+      ex.date = toISODate(t);
+      ex.time = toHHMM(t);
+      const from = noticeIn.index + new RegExp(FROM_NOW).exec(noticeIn[0])!.index;
+      ex.spans = ex.spans.map((s) => (s[0] === noticeIn.index ? [from, s[1]] : s));
+      ex.lead = null;
+    }
+  }
+
   // Sem hora não há o que avisar, e o pedido fica no título.
   if (ex.lead && !ex.time) {
     const [from] = ex.lead;
@@ -517,13 +548,14 @@ export function parse(text: string, opts: ParseOptions = {}): ParsedItem[] {
   let lastDate: string | null = null;
   for (const seg of splitSegments(text.replace(/[^\S\n]+/g, " "))) {
     const norm = normalize(seg);
-    const lead = LEAD_RE.exec(norm);
+    const before = LEAD_RE.exec(norm);
+    const lead = before ?? NOTICE_IN.exec(norm);
     const previous = items.at(-1);
     // "reunião 15h e me lembra 10 min antes": o segundo pedaço é o aviso do primeiro.
     if (lead && previous?.time && previous.type !== "note") {
       const rest = norm.replace(lead[0], " ").replace(/[^a-z0-9]+/g, " ").trim();
       if (normalize(previous.title).includes(rest)) {
-        previous.leadMin = Math.min(leadOf(lead), MAX_LEAD);
+        previous.leadMin = before ? Math.min(leadOf(before), MAX_LEAD) : leadUntil(lead, previous.date, previous.time, now);
         continue;
       }
     }

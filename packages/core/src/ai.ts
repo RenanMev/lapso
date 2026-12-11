@@ -27,7 +27,7 @@ Regras:
 - "daqui a 15 min", "daq 15 min" e "em 15 min" dizem quando começa: some a "agora" e preencha date e time. Não é duração.
 - durationMin: só se o texto disser, ou 60 para evento com hora sem duração. Caso contrário null.
 - moment: a situação que a pessoa usou no lugar da hora, como "depois do almoço" ou "antes de dormir", sem repetir no título. Caso contrário null.
-- leadMin: quantos minutos antes a pessoa pediu para ser avisada ("me avisa 10 min antes" é 10, "meia hora antes" é 30), sem repetir no título. O pedido não é outro item. Caso contrário null.
+- leadMin: quantos minutos antes a pessoa pediu para ser avisada ("me avisa 10 min antes" é 10, "meia hora antes" é 30, "reunião daqui a 4 min, me chama daqui a 1 min" é 3), sem repetir no título. O pedido não é outro item. Caso contrário null.
 - area: trabalho, pessoal ou casa quando der pra inferir; senão null.
 - confidence: de 0 a 1, o quanto você tem certeza do tipo e da data. Use menos de 0.6 quando o texto for ambíguo, curto demais ou quando você precisou chutar.
 - Se a pessoa se corrigir ("amanhã, não, é hoje"), vale só a versão corrigida. A correção não vira outro item.
