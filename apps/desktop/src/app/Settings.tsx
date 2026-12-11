@@ -3,10 +3,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { processQueue } from "../lib/ai";
 import { DEFAULT_VOICE_SHORTCUT, getVoiceSettings, syncVoiceShortcut } from "../lib/audio";
-import { setSetting } from "../lib/db";
+import { getSetting, setSetting } from "../lib/db";
 import { DEFAULT_NOTICES, LEADS, getNoticeSettings, saveNoticeSettings } from "../lib/notices";
 import { conflictsWithTyping } from "../lib/shortcut";
 import { AUDIO_AI, AiSettings, TEXT_AI, type AiSettingsHandle } from "./AiSettings";
+import { AiUses, AutoAi } from "./AutoAi";
 import { Icon } from "./Icon";
 import { Picker } from "./Picker";
 import { ShortcutField } from "./ShortcutField";
@@ -25,6 +26,7 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
 
   const ai = useRef<AiSettingsHandle>(null);
   const audio = useRef<AiSettingsHandle>(null);
+  const [auto, setAuto] = useState<boolean | null>(null);
   const [autostart, setAutostart] = useState(false);
   const [shortcut, setShortcut] = useState(status?.accelerator ?? "");
   const [shortcutError, setShortcutError] = useState<string | null>(null);
@@ -35,6 +37,7 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
   const [voiceError, setVoiceError] = useState<string | null>(null);
 
   useEffect(() => {
+    getSetting("ai_auto").then((v) => setAuto(v === "1"));
     isEnabled().then(setAutostart).catch(() => setAutostart(false));
     getNoticeSettings().then(setNotices);
     getVoiceSettings().then((v) => {
@@ -62,6 +65,7 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
 
   const save = async () => {
     if (!(await ai.current?.save()) || !(await audio.current?.save())) return;
+    await setSetting("ai_auto", auto ? "1" : "0");
     await saveNoticeSettings(notices);
     await setSetting("audio_mic", mic);
     try {
@@ -111,7 +115,13 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
           )}
         </ShortcutField>
 
-        <AiSettings ref={ai} kind={TEXT_AI} />
+        {auto === false && <AiSettings ref={ai} kind={TEXT_AI} />}
+        {auto && <AutoAi ref={ai} />}
+        <label className="check-field">
+          <input type="checkbox" checked={!!auto} onChange={(e) => setAuto(e.target.checked)} />
+          Escolher o modelo por mim
+        </label>
+        <AiUses />
         <hr />
         <AiSettings ref={audio} kind={AUDIO_AI}>
           <div className="field">

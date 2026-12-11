@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { AI_PROVIDERS, classifyWithAi, isBigModel, listAiModels, parseAiItems, sanitize, type AiHttpRequest } from "./ai";
+import { AI_PROVIDERS, CHEAPEST, classifyWithAi, isBigModel, listAiModels, parseAiItems, sanitize, type AiHttpRequest } from "./ai";
 
 const req = { text: "oi", now: "2026-12-10T14:00" };
 const content = '{"items":[{"type":"note","title":"Oi","confidence":1}]}';
@@ -31,6 +31,7 @@ it("sanitize conserta a hora sem zero e recusa dia que não existe", () => {
 describe("isBigModel", () => {
   it("não reclama de nenhum recomendado", () => {
     expect(AI_PROVIDERS.flatMap((p) => p.recommended).filter(isBigModel)).toEqual([]);
+    expect(CHEAPEST.map((t) => t.model).filter(isBigModel)).toEqual([]);
   });
   it.each(["gpt-6.2-sol", "gpt-5.5", "gpt-5.5-2026-04-23", "openai/gpt-6.1-terra", "claude-opus-5-5", "gemini-3.1-pro-preview", "openai/gpt-oss-120b", "grok-4.7", "grok-4.20-0309-reasoning", "gpt-4o", "moonshotai/kimi-k3"])(
     "%s é grande",
@@ -71,11 +72,25 @@ describe("classifyWithAi", () => {
     const http = vi.fn(async (r: AiHttpRequest) =>
       bodyOf(r).response_format?.type === "json_schema" ? { status: 400, body: "{}" } : openAi,
     );
-    const target = { provider: "deepseek", baseUrl: "https://x/v1", model: "m" };
+    const target = { provider: "mistral", baseUrl: "https://x/v1", model: "m" };
     expect((await classifyWithAi(http, target, req))[0]!.title).toBe("Oi");
     await classifyWithAi(http, target, req);
     expect(http.mock.calls.map(([r]) => bodyOf(r).response_format.type)).toEqual(["json_schema", "json_object", "json_object"]);
     expect(http.mock.calls[0]![0]).toMatchObject({ url: "https://x/v1/chat/completions", auth: "bearer" });
+  });
+
+  it("desliga o raciocínio do modelo pequeno, e segue sem isso se ele recusar", async () => {
+    const http = vi.fn(async (r: AiHttpRequest) => (bodyOf(r).reasoning_effort ? { status: 400, body: "{}" } : openAi));
+    const ask = (model: string) => classifyWithAi(http, { provider: "openai", baseUrl: "https://r/v1", model }, req);
+    await ask("gpt-6-luna");
+    await ask("gpt-6-luna");
+    await ask("gpt-6.2-sol");
+    expect(http.mock.calls.map(([r]) => [bodyOf(r).model, bodyOf(r).reasoning_effort, bodyOf(r).response_format.type])).toEqual([
+      ["gpt-6-luna", "none", "json_schema"],
+      ["gpt-6-luna", undefined, "json_schema"],
+      ["gpt-6-luna", undefined, "json_schema"],
+      ["gpt-6.2-sol", undefined, "json_schema"],
+    ]);
   });
 
   it("usa o formato da Anthropic", async () => {

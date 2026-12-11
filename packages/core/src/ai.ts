@@ -168,6 +168,17 @@ export interface AiTarget {
   model: string;
 }
 
+/** Os modelos de "Escolher o modelo por mim", do mais barato ao mais caro. Preços conferidos em dezembro de 2026. */
+export const CHEAPEST: readonly AiTarget[] = [
+  ["openai", "gpt-6-luna"],
+  ["anthropic", "claude-haiku-5-5"],
+  ["openrouter", "openai/gpt-6-luna"],
+  ["deepseek", "deepseek-flash"],
+  ["mistral", "mistral-small-latest"],
+  ["groq", "openai/gpt-oss-20b"],
+  ["gemini", "gemini-3.1-flash-lite"],
+].map(([provider, model]) => ({ provider: provider!, model: model!, baseUrl: AI_PROVIDERS.find((p) => p.id === provider)!.baseUrl }));
+
 export interface AiHttpRequest {
   url: string;
   headers: Record<string, string>;
@@ -235,11 +246,21 @@ const ANTHROPIC_FORMATS = [
   { output_config: { format: { type: "json_schema", schema: JSON_SCHEMA } } },
   {},
 ];
+/** O raciocínio vem ligado, é cobrado como resposta, e separar uma frase não precisa dele. */
+const LESS_THINKING: Record<string, object> = {
+  openai: { reasoning_effort: "none" },
+  openrouter: { reasoning: { effort: "none" } },
+  deepseek: { thinking: { type: "disabled" } },
+  groq: { reasoning_effort: "low" },
+};
 const knownFormat = new Map<string, number>();
 
 export async function classifyWithAi(http: AiHttp, t: AiTarget, req: ClassifyRequest): Promise<ParsedItem[]> {
   if (!classifyRequestSchema.safeParse(req).success) throw new ClassifyError("invalid");
-  const formats = isAnthropic(t) ? ANTHROPIC_FORMATS : OPENAI_FORMATS;
+  const less = !isBigModel(t.model) && LESS_THINKING[t.provider];
+  // Nem todo modelo aceita: se recusar, tenta de novo sem.
+  const openAi = less ? OPENAI_FORMATS.flatMap((f) => [{ ...f, ...less }, f]) : OPENAI_FORMATS;
+  const formats = isAnthropic(t) ? ANTHROPIC_FORMATS : openAi;
   const cacheKey = `${t.baseUrl} ${t.model}`;
   const system = AI_SYSTEM + FORMAT;
   const user = { role: "user", content: aiUserPrompt(req) };

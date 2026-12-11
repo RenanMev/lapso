@@ -39,7 +39,7 @@ export const TEXT_AI: Kind = {
         : "O que você escreve é enviado para esta IA, inclusive enquanto digita.",
   modelHelp: "Os menores são mais rápidos e baratos, e bastam para o Lapso.",
   list: listModels,
-  test: (cfg) => classifyRemote(cfg, "reunião amanhã às 15h", new Date()),
+  test: (cfg) => classifyRemote([cfg], "reunião amanhã às 15h", new Date()),
 };
 
 export const AUDIO_AI: Kind = {

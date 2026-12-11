@@ -3,6 +3,7 @@ import {
   AI_PROVIDERS,
   AUDIO_PROVIDERS,
   AiHttpError,
+  CHEAPEST,
   ClassifyError,
   classifyWithAi,
   listAiModels,
@@ -11,7 +12,7 @@ import {
   type AiTarget,
   type ParsedItem,
 } from "@lapso/core";
-import { applyAiResult, getSetting, markCapture, notifyChanged, pendingCaptures } from "./db";
+import { applyAiResult, getSetting, markCapture, notifyChanged, pendingCaptures, setSetting } from "./db";
 
 export type AiConfig = AiTarget & { key?: string };
 
@@ -24,6 +25,34 @@ export async function getAiSettings(id: "ai" | "audio" = "ai"): Promise<AiTarget
 export async function getAiConfig(id?: "ai" | "audio"): Promise<AiConfig | null> {
   const { provider, model, baseUrl } = await getAiSettings(id);
   return provider && model && baseUrl ? { provider, model, baseUrl } : null;
+}
+
+/** As IAs de texto, na ordem em que devem ser tentadas. */
+export async function getTextAis(): Promise<AiConfig[]> {
+  if ((await getSetting("ai_auto")) !== "1") {
+    const config = await getAiConfig();
+    return config ? [config] : [];
+  }
+  const on = (await getSetting("ai_auto_on"))?.split(",") ?? [];
+  return CHEAPEST.filter((t) => on.includes(t.provider));
+}
+
+export interface AiUse {
+  text: string;
+  /** Vazio quando o Lapso entendeu sozinho. */
+  model: string;
+  /** As IAs que não responderam antes. */
+  failed: string[];
+}
+
+export const getAiUses = async (): Promise<AiUse[]> => JSON.parse((await getSetting("ai_uses")) ?? "[]");
+
+export async function logAiUse(use: AiUse): Promise<void> {
+  try {
+    await setSetting("ai_uses", JSON.stringify([use, ...(await getAiUses())].slice(0, 20)));
+  } catch (e) {
+    console.warn("Falha ao guardar qual modelo foi usado", e);
+  }
 }
 
 export class AiOffline extends Error {}
@@ -67,12 +96,21 @@ export const aiHttp =
 
 export const listModels = (target: Omit<AiTarget, "model">, key?: string) => listAiModels(aiHttp(key), target);
 
-export const classifyRemote = (cfg: AiConfig, text: string, at: Date, signal?: AbortSignal): Promise<ParsedItem[]> =>
-  classifyWithAi(aiHttp(cfg.key, signal), cfg, {
-    text,
-    now: toLocalStamp(at),
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-  });
+/** Pede à primeira IA. Se ela falhar, vai para a próxima. */
+export async function classifyRemote(ais: AiConfig[], text: string, at: Date, signal?: AbortSignal): Promise<AiUse & { items: ParsedItem[] }> {
+  const req = { text, now: toLocalStamp(at), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+  const failed: string[] = [];
+  for (const ai of ais) {
+    try {
+      return { text, items: await classifyWithAi(aiHttp(ai.key, signal), ai, req), model: ai.model, failed };
+    } catch (e) {
+      signal?.throwIfAborted();
+      failed.push(AI_PROVIDERS.find((p) => p.id === ai.provider)?.label ?? ai.provider);
+      if (failed.length === ais.length) throw e;
+    }
+  }
+  throw new AiOffline();
+}
 
 // ---------------------------------------------------------------------------
 // Status mostrado na barra lateral
@@ -108,8 +146,8 @@ export async function processQueue(): Promise<void> {
   running = true;
   let changed = false;
   try {
-    const cfg = await getAiConfig();
-    if (!cfg) {
+    const ais = await getTextAis();
+    if (!ais.length) {
       setState({ kind: "off" });
       return;
     }
@@ -118,9 +156,10 @@ export async function processQueue(): Promise<void> {
       const c = queue[i]!;
       setState({ kind: "working", pending: queue.length - i });
       try {
-        const items = await classifyRemote(cfg, c.raw, new Date(c.createdAt));
+        const { items, ...use } = await classifyRemote(ais, c.raw, new Date(c.createdAt));
         await applyAiResult(c.captureId, items);
         changed = true;
+        await logAiUse(use);
       } catch (e) {
         const giveUp = e instanceof ClassifyError || (!(e instanceof AiOffline) && c.attempts + 1 >= MAX_ATTEMPTS);
         if (giveUp) {

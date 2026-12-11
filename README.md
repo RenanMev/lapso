@@ -98,6 +98,10 @@ Você escolhe a IA. Em **Ajustes** (`Ctrl+,`), selecione uma, cole a sua chave, 
 
 Os modelos marcados como **Recomendado** bastam: são pequenos, rápidos e baratos, e a IA só entra quando o Lapso fica em dúvida sobre o que você escreveu.
 
+Prefere não escolher? Marque **Escolher o modelo por mim** e adicione uma ou mais chaves. O Lapso usa sempre o modelo mais barato entre as IAs ligadas e, se ele falhar, tenta o próximo. Em **O que cada frase usou**, você vê qual modelo respondeu.
+
+<img src="docs/imagens/modelo-automatico.png" width="400" alt="Ajustes com GPT e Claude ligados, o aviso de que o texto vai para o gpt-6-luna e, se ele falhar, para o claude-haiku-5-5, e a lista do que cada frase usou.">
+
 Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em texto: Groq, OpenAI, Mistral, OpenRouter, um servidor no seu computador ou outro compatível com a OpenAI. Vem desligada. Depois de ligar, aperte `Ctrl+Alt+M` em qualquer app: a barra abre já ouvindo. Fale por até 2 minutos e aperte de novo. O texto aparece para você conferir antes de salvar. O microfone e o atalho também se trocam ali.
 
 ## Privacidade
@@ -105,6 +109,7 @@ Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em te
 - **Seus itens ficam no seu computador**, num banco SQLite. Não há conta nem sincronização.
 - **Com a IA desligada, o texto não sai da máquina.** Esse é o padrão.
 - **Com a IA ligada, o que você escreve vai para a IA escolhida**, inclusive enquanto digita, para montar a prévia. Com o Ollama no seu computador, nada sai dele.
+- **Com mais de uma IA ligada em "Escolher o modelo por mim"**, o texto vai para a mais barata e, se ela falhar, para a próxima. Por isso, pode chegar a mais de uma empresa.
 - `Ctrl+Enter` salva sem esperar a IA, mas a prévia pode já ter sido enviada.
 - **O microfone só liga quando você pede**, e desliga se a barra fechar ou perder o foco. Ao terminar, o áudio vai para o serviço que você escolheu e some do Lapso quando você salva ou fecha a barra. Ele nunca é gravado em disco.
 - A chave da IA fica no cofre de senhas do sistema.
