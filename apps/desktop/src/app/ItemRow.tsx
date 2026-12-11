@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { TYPE_LABEL, formatDay, formatDuration, toISODate, type Item } from "@lapso/core";
 import { reason, type Suggestion } from "../lib/inbox";
-import { lateText, type Focus, type View } from "../lib/views";
+import { focusText, lateText, type Focus, type View } from "../lib/views";
 import { OtherDay } from "./OtherDay";
 
 interface Props {
@@ -22,20 +22,11 @@ interface Props {
   onCancelEdit: () => void;
 }
 
-function minutesText(min: number): string {
-  return min < 60 ? `${Math.max(1, min)} min` : formatDuration(min);
-}
-
 function hints(item: Item, view: View): Array<[string, string]> {
   if (item.status === "done") return [["X", "reabrir"]];
   if (view === "upcoming") return [["X", "concluir"], ["E", "editar"], ["T", "trazer pra hoje"]];
   if (view === "notes") return [["X", "concluir"], ["E", "editar"]];
   return [["F", "focar"], ["X", "concluir"], ["D", "adiar"], ["E", "editar"]];
-}
-
-function focusText({ kind, start, end }: Focus, now: Date): string {
-  if (kind === "current") return `até ${end.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
-  return `em ${minutesText(Math.ceil((start.getTime() - now.getTime()) / 60_000))}`;
 }
 
 export function ItemRow({ item, view, now, today, focus, behind, decide, selected, editing, onSelect, onToggle, onRename, onCancelEdit }: Props) {

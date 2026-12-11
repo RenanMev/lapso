@@ -1487,12 +1487,16 @@ body.capture-body {
 }
 
 .tray .r {
-  grid-template-columns: 42px 18px 1fr;
+  grid-template-columns: 42px 18px 1fr auto;
   min-height: 38px;
 }
 
 .tray .r:not(.sel):hover {
   background: none;
+}
+
+.tray .end {
+  color: var(--muted);
 }
 
 .tray-acts {
