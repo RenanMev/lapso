@@ -41,8 +41,9 @@ export function freeSlots(items: Item[], now: Date): Slot[] {
 
 export function plannable(items: Item[], now: Date): Item[] {
   return buildView("today", items, now, null)
-    .sections.find((s) => s.id === "untimed")!
-    .items.filter((i) => i.type !== "event");
+    .sections.filter((s) => s.id === "untimed" || s.id === "behind")
+    .flatMap((s) => s.items)
+    .filter((i) => i.type !== "event");
 }
 
 export function planDay(items: Item[], chosen: Item[], now: Date): DayPlan {

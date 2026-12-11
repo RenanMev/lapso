@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { TYPE_LABEL, formatDay, formatDuration, toISODate, type Item } from "@lapso/core";
-import { isOverdue, type Focus, type View } from "../lib/views";
+import { lateText, type Focus, type View } from "../lib/views";
+import { OtherDay } from "./OtherDay";
 
 interface Props {
   item: Item;
@@ -9,6 +10,7 @@ interface Props {
   today: string;
   /** O item de agora (ou o próximo do dia), com o tempo visível. */
   focus?: Focus;
+  behind?: { onToday: () => void; onDay: (date: string) => void; onDrop: () => void };
   selected: boolean;
   editing: boolean;
   onSelect: () => void;
@@ -40,7 +42,7 @@ function focusText({ kind, start, end }: Focus, now: Date): string {
   return `em ${minutesText(Math.ceil((start.getTime() - now.getTime()) / 60_000))}`;
 }
 
-export function ItemRow({ item, view, now, today, focus, selected, editing, onSelect, onToggle, onRename, onCancelEdit }: Props) {
+export function ItemRow({ item, view, now, today, focus, behind, selected, editing, onSelect, onToggle, onRename, onCancelEdit }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(item.title);
@@ -56,7 +58,6 @@ export function ItemRow({ item, view, now, today, focus, selected, editing, onSe
     }
   }, [editing, item.title]);
 
-  const late = isOverdue(item, now);
   // Em Hoje, a coluna da hora é só do que tem hora hoje; a data de outro dia vai pro lado direito.
   const otherDay = view === "today" && item.date !== null && item.date !== today;
   const column =
@@ -67,7 +68,7 @@ export function ItemRow({ item, view, now, today, focus, selected, editing, onSe
         : item.time;
   const info = [
     item.aiStatus === "pending" && "IA na fila",
-    otherDay && [formatDay(item.date!, today), item.time].filter(Boolean).join(" "),
+    lateText(item, now),
     focus
       ? focusText(focus, now)
       : view !== "inbox" && item.time && item.durationMin && item.durationMin !== 60 && formatDuration(item.durationMin),
@@ -82,7 +83,7 @@ export function ItemRow({ item, view, now, today, focus, selected, editing, onSe
   return (
     <div
       ref={ref}
-      className={`r t-${item.type}${selected ? " sel" : ""}${item.status === "done" ? " done" : ""}${current ? " now" : ""}`}
+      className={`r t-${item.type}${selected ? " sel" : ""}${item.status === "done" ? " done" : ""}${current ? " now" : ""}${behind ? " behind" : ""}`}
       style={current ? ({ "--p": `${progress * 100}%` } as React.CSSProperties) : undefined}
       onMouseDown={onSelect}
       // Só movimento de verdade: a lista rolando sob o mouse parado não muda a seleção.
@@ -123,21 +124,32 @@ export function ItemRow({ item, view, now, today, focus, selected, editing, onSe
         <span className="ti">{item.title}</span>
       )}
       <span className="end">
-        {late && <span className="late">atrasado</span>}
         <span className="meta">
           {view === "inbox" && item.raw.trim() !== item.title.trim() && <span className="raw">“{item.raw}”</span>}
           {info.map((t) => (
             <span key={String(t)}>{t}</span>
           ))}
         </span>
-        <span className="hint">
-          {hints(item, view, today).map(([k, label]) => (
-            <span key={k}>
-              <span className="k">{k}</span>
-              {label}
-            </span>
-          ))}
-        </span>
+        {behind ? (
+          <span className="hint acts">
+            <button className="btn" onClick={behind.onToday}>
+              Fazer hoje
+            </button>
+            <OtherDay today={today} onPick={behind.onDay} />
+            <button className="btn" onClick={behind.onDrop}>
+              Deixar pra lá
+            </button>
+          </span>
+        ) : (
+          <span className="hint">
+            {hints(item, view, today).map(([k, label]) => (
+              <span key={k}>
+                <span className="k">{k}</span>
+                {label}
+              </span>
+            ))}
+          </span>
+        )}
       </span>
     </div>
   );

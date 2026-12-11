@@ -1,6 +1,6 @@
 import { addDays, toISODate, type Item } from "@lapso/core";
 import { describe, expect, it } from "vitest";
-import { buildView, navigable, pickTarget } from "./views";
+import { buildView, lateText, navigable, pickTarget } from "./views";
 
 const now = new Date(2026, 11, 8, 12);
 const day = (offset: number) => toISODate(addDays(now, offset));
@@ -109,5 +109,24 @@ describe("pickTarget", () => {
 
   it("abre um item de hoje em Hoje", () => {
     expect(pickTarget(item("today", 0), day(0))).toEqual({ view: "today" });
+  });
+});
+
+describe("o que ficou pra trás", () => {
+  it("separa os dias anteriores, do mais recente ao mais antigo", () => {
+    const items = [item("antigo", -6), item("hoje", 0), item("ontem", -1), item("passou", 0, { time: "09:00" })];
+    const ids = (id: string) => buildView("today", items, now, null).sections.find((s) => s.id === id)!.items.map((i) => i.id);
+    expect(ids("behind")).toEqual(["ontem", "antigo"]);
+    expect(ids("untimed")).toEqual(["passou", "hoje"]);
+  });
+
+  it("diz de quando é, sem cobrar", () => {
+    const text = (offset: number, overrides?: Partial<Item>) => lateText(item("a", offset, overrides), now);
+    expect(text(-1)).toBe("ficou de ontem");
+    expect(text(-2)).toBe("ficou de domingo");
+    expect(text(-7)).toBe("ficou de 01/12");
+    expect(text(0, { time: "09:00" })).toBe("era às 09:00");
+    expect(text(0)).toBeNull();
+    expect(text(-1, { status: "done" })).toBeNull();
   });
 });

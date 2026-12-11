@@ -1,4 +1,4 @@
-import { addDays, at, toISODate, type Area, type Item } from "@lapso/core";
+import { addDays, at, daysBetween, formatDay, formatDayLong, fromISODate, toISODate, type Area, type Item } from "@lapso/core";
 
 export type View = "today" | "inbox" | "upcoming" | "notes";
 
@@ -52,6 +52,22 @@ export function isOverdue(i: Item, now: Date): boolean {
   return bounds(i)!.end <= now;
 }
 
+export function lateText(i: Item, now: Date): string | null {
+  if (!isOverdue(i, now)) return null;
+  const today = toISODate(now);
+  if (i.date === today) return `era às ${i.time}`;
+  const days = daysBetween(i.date!, today);
+  const weekday = formatDayLong(i.date!).split(",")[0]!.toLowerCase();
+  return `ficou de ${days > 1 && days < 7 ? weekday : formatDay(i.date!, today)}`;
+}
+
+/** "Amanhã · sex 11" ou "sáb 12". */
+export function dayHeading(date: string, today: string): string {
+  const d = fromISODate(date);
+  const short = `${d.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")} ${d.getDate()}`;
+  return daysBetween(today, date) === 1 ? `Amanhã · ${short}` : short;
+}
+
 function today(items: Item[], now: Date): ViewModel {
   const day = toISODate(now);
   const scheduled = items.filter((i) => isOpen(i) && !i.inInbox && i.type !== "note" && i.date && i.date <= day);
@@ -69,8 +85,9 @@ function today(items: Item[], now: Date): ViewModel {
   if (chosen) focus = { item: chosen, kind: current ? "current" : "next", ...bounds(chosen)! };
 
   const later = upcomingToday.filter((i) => i !== chosen);
+  const behind = scheduled.filter((i) => i.date! < day).sort((a, b) => b.date!.localeCompare(a.date!) || byTime(a, b));
   const untimed = scheduled
-    .filter((i) => !timedToday.includes(i))
+    .filter((i) => i.date === day && !timedToday.includes(i))
     .sort((a, b) => Number(isOverdue(b, now)) - Number(isOverdue(a, now)) || a.createdAt.localeCompare(b.createdAt));
   const done = items
     .filter((i) => i.status === "done" && sameLocalDay(i.completedAt, day))
@@ -82,6 +99,7 @@ function today(items: Item[], now: Date): ViewModel {
     sections: [
       { id: "later", title: "Mais tarde", items: later },
       { id: "untimed", title: "Sem horário", items: untimed },
+      { id: "behind", title: "Ficou pra trás", items: behind },
       { id: "done", title: "Concluídas", items: done, collapsible: true },
     ],
   };
