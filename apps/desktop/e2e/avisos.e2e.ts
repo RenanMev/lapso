@@ -55,6 +55,7 @@ test("entrar e sair do foco segura e solta os avisos", async ({ open, lapso }) =
   const last = () => lapso.called("set_focusing").at(-1)?.args.active;
   await page.getByText("Revisar o texto").click();
   await page.keyboard.press("f");
+  await page.keyboard.press("Enter");
   await expect.poll(last).toBe(true);
   await page.keyboard.press("Escape");
   await expect.poll(last).toBe(false);

@@ -6,7 +6,7 @@ import { toISODate, type Area, type Item } from "@lapso/core";
 import * as actions from "../lib/actions";
 import { processQueue } from "../lib/ai";
 import { syncVoiceShortcut } from "../lib/audio";
-import { loadItems, onChanged } from "../lib/db";
+import { addSpent, loadItems, onChanged } from "../lib/db";
 import { suggestions, timeOn, type Suggestion } from "../lib/inbox";
 import { agenda, type DayPlan } from "../lib/plan";
 import { bounds, buildView, dayText, inboxCount, navigable, pickTarget, type View } from "../lib/views";
@@ -192,8 +192,9 @@ export function App() {
   }, [goTo, showItem, persist, showToast]);
 
   useEffect(() => {
-    void invoke("set_focusing", { active: focused !== null });
-  }, [focused]);
+    // Se a janela recarregou no meio de um foco, os avisos não ficam presos.
+    void invoke("set_focusing", { active: false });
+  }, []);
 
   const openPlan = useCallback(() => {
     goTo("today");
@@ -209,19 +210,29 @@ export function App() {
     setPlanning(false);
   };
 
-  const finishFocus = useCallback(async () => {
-    if (!focused) return;
-    const label = await persist(actions.toggleDone(focused));
-    if (label === null) return;
-    setFocused(null);
+  const finishFocus = async () => {
+    const label = await persist(actions.toggleDone(focused!));
+    if (label === null) return false;
     showToast(label);
-  }, [focused, persist, showToast]);
+    return true;
+  };
+
+  const keepDuration = async (min: number) => {
+    const done = items.find((i) => i.id === focused!.id);
+    const label = done && (await persist(actions.setDuration(min)(done)));
+    if (label) showToast(label);
+  };
 
   const doUndo = useCallback(async () => {
     const label = await persist(actions.undo().then((l) => ({ l })));
     if (label === null) return;
     showToast(label.l ? `Desfeito: ${label.l.toLowerCase()}` : "Nada pra desfazer", false);
   }, [persist, showToast]);
+
+  const undoFocus = useCallback(() => {
+    void doUndo();
+    setFocused(null);
+  }, [doUndo]);
 
   const capture = useCallback(() => invoke("show_capture"), []);
 
@@ -234,7 +245,7 @@ export function App() {
       fn();
     };
     const choose = (n: number) => choices[n] && act(actions.decide(choices[n]));
-    if (focused) return tinykeys(window, { x: guard(finishFocus), Escape: guard(() => setFocused(null)), "n n": guard(capture) });
+    if (focused) return; // o modo foco tem os próprios atalhos
     return tinykeys(window, {
       j: guard(() => move(1)),
       ArrowDown: guard(() => move(1)),
@@ -272,7 +283,7 @@ export function App() {
         setPaletteOpen((o) => !o);
       },
     });
-  }, [modal, focused, finishFocus, move, act, selected, choices, view, goTo, openPlan, capture, doUndo]);
+  }, [modal, focused, move, act, selected, choices, view, goTo, openPlan, capture, doUndo]);
 
   const paletteActions: PaletteAction[] = [
     { id: "capture", label: "Capturar", icon: "plus", keys: "N N", group: "Geral", run: capture },
@@ -351,7 +362,10 @@ export function App() {
           item={focused}
           next={agenda(items, now).find((i) => i.id !== focused.id && bounds(i)!.start > now)}
           onCapture={capture}
+          onSpent={async (sec) => void (await persist(addSpent(focused.id, sec)))}
           onDone={finishFocus}
+          onDuration={keepDuration}
+          onUndo={undoFocus}
           onClose={() => setFocused(null)}
         />
         {notice}

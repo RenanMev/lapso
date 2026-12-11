@@ -60,6 +60,8 @@ export interface Item extends ParsedItem {
   inInbox: boolean;
   aiStatus: AiStatus;
   userEdited: boolean;
+  /** Segundos de foco. */
+  spentSec: number;
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;

@@ -184,21 +184,28 @@ fn set_voice_shortcut(app: AppHandle, accelerator: Option<String>) -> Result<(),
 }
 
 #[tauri::command]
-fn set_focus_alarm(app: AppHandle, ends_at: Option<u64>, title: String) {
+fn set_focus_alarm(app: AppHandle, ends_at: Option<u64>, warn_at: Option<u64>, title: String) {
     let alarm = app.state::<AppState>().alarm.fetch_add(1, Ordering::SeqCst) + 1;
     let Some(ends_at) = ends_at else { return };
-    let ends_at = UNIX_EPOCH + Duration::from_millis(ends_at);
+    let time = |ms: u64| UNIX_EPOCH + Duration::from_millis(ms);
+    let warning = warn_at.map(time).filter(|at| *at > SystemTime::now());
+    let alarms = [
+        warning.map(|at| (at, "Faltam 5 minutos de foco")),
+        Some((time(ends_at), "Acabou o tempo de foco")),
+    ];
     std::thread::spawn(move || {
-        while let Ok(left) = ends_at.duration_since(SystemTime::now()) {
-            std::thread::sleep(left.min(Duration::from_secs(1)));
-            if app.state::<AppState>().alarm.load(Ordering::SeqCst) != alarm {
-                return;
+        for (at, text) in alarms.into_iter().flatten() {
+            while let Ok(left) = at.duration_since(SystemTime::now()) {
+                std::thread::sleep(left.min(Duration::from_secs(1)));
+                if app.state::<AppState>().alarm.load(Ordering::SeqCst) != alarm {
+                    return;
+                }
             }
-        }
-        let looking = app.get_webview_window("main").is_some_and(|w| w.is_focused().unwrap_or(false));
-        if !looking {
-            if let Err(e) = app.notification().builder().title("Acabou o tempo de foco").body(title).show() {
-                eprintln!("notificação: {e}");
+            let looking = app.get_webview_window("main").is_some_and(|w| w.is_focused().unwrap_or(false));
+            if !looking {
+                if let Err(e) = app.notification().builder().title(text).body(&title).show() {
+                    eprintln!("notificação: {e}");
+                }
             }
         }
     });
@@ -224,6 +231,7 @@ async fn apply_ai_result(
 }
 
 fn migrations() -> Vec<Migration> {
+    // O banco guarda a soma do texto de cada migração: depois de publicada, ela não muda nem no espaçamento.
     vec![Migration {
         version: 1,
         description: "create_items_and_settings",
@@ -256,6 +264,11 @@ fn migrations() -> Vec<Migration> {
                 value TEXT NOT NULL
             );
         "#,
+        kind: MigrationKind::Up,
+    }, Migration {
+        version: 2,
+        description: "add_spent_sec",
+        sql: r#"ALTER TABLE items ADD COLUMN spent_sec INTEGER NOT NULL DEFAULT 0;"#,
         kind: MigrationKind::Up,
     }]
 }
