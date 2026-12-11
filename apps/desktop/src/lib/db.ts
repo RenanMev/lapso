@@ -208,7 +208,7 @@ export async function applyAiResult(captureId: string, parsed: ParsedItem[]): Pr
 }
 
 // ---------------------------------------------------------------------------
-// Configurações (URL e token do servidor do Lapso)
+// Configurações
 
 export async function getSetting(key: string): Promise<string | null> {
   const rows = await (await db()).select<Array<{ value: string }>>(`SELECT value FROM settings WHERE key=$1`, [key]);

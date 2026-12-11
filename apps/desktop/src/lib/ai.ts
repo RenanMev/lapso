@@ -1,56 +1,54 @@
-/**
- * Cliente da IA. O texto vai só para o servidor do Lapso, que guarda a chave
- * da Anthropic; o app nunca vê chave de IA.
- */
-import { classifyResponseSchema, toLocalStamp, type ParsedItem } from "@lapso/core";
+import { invoke } from "@tauri-apps/api/core";
+import {
+  ClassifyError,
+  aiProvider,
+  classifyWithAi,
+  listAiModels,
+  toLocalStamp,
+  type AiHttp,
+  type AiTarget,
+  type ParsedItem,
+} from "@lapso/core";
 import { applyAiResult, getSetting, markCapture, notifyChanged, pendingCaptures } from "./db";
 
-export interface AiConfig {
-  url: string;
-  token: string;
+export type AiConfig = AiTarget & { key?: string };
+
+export async function getAiSettings(): Promise<AiTarget> {
+  const [provider, model, baseUrl] = await Promise.all(["ai_provider", "ai_model", "ai_url"].map(getSetting));
+  return { provider: aiProvider(provider ?? "")?.id ?? "", model: model ?? "", baseUrl: baseUrl ?? "" };
 }
 
 export async function getAiConfig(): Promise<AiConfig | null> {
-  const url = (await getSetting("api_url"))?.trim().replace(/\/+$/, "");
-  if (!url) return null;
-  return { url, token: (await getSetting("api_token")) ?? "" };
+  const { provider, model, baseUrl } = await getAiSettings();
+  return provider && model && baseUrl ? { provider, model, baseUrl } : null;
 }
 
-/** Sem rede ou servidor fora do ar: tenta de novo depois, sem contar tentativa. */
 export class AiOffline extends Error {}
-/** O servidor respondeu com erro: conta como tentativa. */
-export class AiUnavailable extends Error {}
-export class AiRejected extends Error {}
 
-export async function classifyRemote(
-  cfg: AiConfig,
-  text: string,
-  at: Date,
-  signal?: AbortSignal,
-): Promise<ParsedItem[]> {
-  let res: Response;
-  try {
-    res = await fetch(`${cfg.url}/v1/classify`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        ...(cfg.token ? { authorization: `Bearer ${cfg.token}` } : {}),
-      },
-      body: JSON.stringify({
-        text,
-        now: toLocalStamp(at),
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      }),
-      signal: signal ?? AbortSignal.timeout(20_000),
+const aiHttp =
+  (key?: string, signal?: AbortSignal): AiHttp =>
+  async (req) => {
+    signal?.throwIfAborted();
+    const request = invoke<Awaited<ReturnType<AiHttp>>>("ai_request", { req: { ...req, key } }).catch((e: unknown) => {
+      throw new AiOffline(String(e));
     });
-  } catch (e) {
-    if ((e as Error).name === "AbortError" && signal?.aborted) throw e;
-    throw new AiOffline((e as Error).message);
-  }
-  // 400/422: o texto não serve pra IA; tentar de novo não adianta.
-  if (res.status === 400 || res.status === 422) throw new AiRejected(String(res.status));
-  if (!res.ok) throw new AiUnavailable(`HTTP ${res.status}`);
-  return classifyResponseSchema.parse(await res.json()).items;
+    if (!signal) return request;
+
+    return new Promise((resolve, reject) => {
+      const abort = () => reject(signal.reason);
+      signal.addEventListener("abort", abort, { once: true });
+      void request.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+    });
+  };
+
+export const listModels = (target: Omit<AiTarget, "model">, key?: string) => listAiModels(aiHttp(key), target);
+
+export function classifyRemote(cfg: AiConfig, text: string, at: Date, signal?: AbortSignal): Promise<ParsedItem[]> {
+  return classifyWithAi(aiHttp(cfg.key, signal), cfg, {
+    text,
+    now: toLocalStamp(at),
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -101,7 +99,7 @@ export async function processQueue(): Promise<void> {
         await applyAiResult(c.captureId, items);
         changed = true;
       } catch (e) {
-        const giveUp = e instanceof AiRejected || (!(e instanceof AiOffline) && c.attempts + 1 >= MAX_ATTEMPTS);
+        const giveUp = e instanceof ClassifyError || (!(e instanceof AiOffline) && c.attempts + 1 >= MAX_ATTEMPTS);
         if (giveUp) {
           // Fica o resultado do parser local.
           await markCapture(c.captureId, "failed");

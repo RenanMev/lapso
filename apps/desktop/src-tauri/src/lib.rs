@@ -1,6 +1,7 @@
 //! Parte nativa do Lapso: atalho global, bandeja, janelas e banco local.
 //! Todo o resto (interface, parser, fila da IA) fica no TypeScript.
 
+mod ai;
 mod capture_db;
 
 use std::path::PathBuf;
@@ -234,7 +235,10 @@ pub fn run() {
             show_main,
             get_shortcut_status,
             set_shortcut,
-            apply_ai_result
+            apply_ai_result,
+            ai::ai_request,
+            ai::has_ai_key,
+            ai::set_ai_key
         ])
         .on_window_event(|window, event| match event {
             // Fechar só esconde: o app continua na bandeja e o atalho segue ativo.

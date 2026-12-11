@@ -1,0 +1,121 @@
+use std::collections::HashMap;
+use std::sync::OnceLock;
+use std::time::Duration;
+
+use reqwest::{redirect::Policy, Client, Url};
+use serde::{Deserialize, Serialize};
+
+const SERVICE: &str = "app.lapso.desktop.ai";
+
+#[derive(Deserialize)]
+pub struct AiRequest {
+    url: String,
+    headers: HashMap<String, String>,
+    auth: String,
+    body: Option<String>,
+    key: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct AiResponse {
+    status: u16,
+    body: String,
+}
+
+fn origin_of(url: &str) -> Result<String, String> {
+    let url = Url::parse(url).map_err(|_| "endereço inválido".to_string())?;
+    match url.scheme() {
+        "http" | "https" if url.has_host() => Ok(url.origin().ascii_serialization()),
+        _ => Err("endereço inválido".into()),
+    }
+}
+
+async fn with_entry<T: Send + 'static>(
+    url: &str,
+    f: impl FnOnce(keyring::Entry) -> keyring::Result<T> + Send + 'static,
+) -> Result<Option<T>, String> {
+    let origin = origin_of(url)?;
+    let result = tauri::async_runtime::spawn_blocking(move || f(keyring::Entry::new(SERVICE, &origin)?))
+        .await
+        .map_err(|e| e.to_string())?;
+    match result {
+        Ok(v) => Ok(Some(v)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+async fn load_key(url: &str) -> Result<Option<String>, String> {
+    with_entry(url, |e| e.get_password()).await
+}
+
+#[tauri::command]
+pub async fn has_ai_key(url: String) -> Result<bool, String> {
+    Ok(load_key(&url).await?.is_some())
+}
+
+#[tauri::command]
+pub async fn set_ai_key(url: String, key: String) -> Result<(), String> {
+    if key.is_empty() {
+        with_entry(&url, |e| e.delete_credential()).await?;
+    } else {
+        with_entry(&url, move |e| e.set_password(&key)).await?;
+    }
+    Ok(())
+}
+
+fn client() -> &'static Client {
+    static CLIENT: OnceLock<Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        Client::builder().redirect(Policy::none()).timeout(Duration::from_secs(20)).build().expect("cliente HTTP")
+    })
+}
+
+#[tauri::command]
+pub async fn ai_request(req: AiRequest) -> Result<AiResponse, String> {
+    origin_of(&req.url)?;
+    let key = match req.key.filter(|k| !k.is_empty()) {
+        Some(k) => Some(k),
+        None => load_key(&req.url).await.unwrap_or_else(|e| {
+            eprintln!("cofre de chaves indisponível: {e}");
+            None
+        }),
+    };
+
+    let mut r = match req.body {
+        Some(body) => client().post(&req.url).body(body),
+        None => client().get(&req.url),
+    };
+    for (name, value) in &req.headers {
+        r = r.header(name, value);
+    }
+    if let Some(key) = key {
+        r = if req.auth == "x-api-key" { r.header("x-api-key", key) } else { r.bearer_auth(key) };
+    }
+
+    let res = r.send().await.map_err(|e| e.without_url().to_string())?;
+    let status = res.status().as_u16();
+    let body = res.text().await.map_err(|e| e.without_url().to_string())?;
+    Ok(AiResponse { status, body })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::origin_of;
+
+    #[test]
+    fn chave_vale_para_o_endereco_e_nao_para_o_caminho() {
+        let a = origin_of("https://api.openai.com/v1/models").unwrap();
+        assert_eq!(a, origin_of("https://api.openai.com/v1/chat/completions").unwrap());
+        assert_ne!(a, origin_of("https://api.openai.com.exemplo.net/v1").unwrap());
+        assert_ne!(a, origin_of("http://api.openai.com/v1").unwrap());
+        assert_ne!(origin_of("http://localhost:1234").unwrap(), origin_of("http://localhost:11434").unwrap());
+    }
+
+    #[test]
+    fn so_aceita_http() {
+        for url in ["file:///etc/passwd", "ftp://x", "nada", ""] {
+            assert!(origin_of(url).is_err(), "{url}");
+        }
+    }
+}
