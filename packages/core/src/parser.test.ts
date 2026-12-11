@@ -162,6 +162,9 @@ describe("aviso pedido na frase", () => {
     ["reunião hoje 16h; avisar com 10 minutos de antecedência", "Reunião", "16:00", 10],
     ["me avisa 10 min antes da reunião com a Ana às 16h", "Reunião com a Ana", "16:00", 10],
     ["dentista amanhã 9h e quero que vc me avise uma hora antes", "Dentista", "09:00", 60],
+    ["Reunião daq 4 min me chamda daq a 1 minuto", "Reunião", "14:34", 3],
+    ["reunião às 16h, me lembra daqui a 1 hora", "Reunião", "16:00", 30],
+    ["reunião hoje 15h me chama 5 min antes", "Reunião", "15:00", 5],
   ])("%s", (text, title, time, leadMin) => {
     const item = one(text);
     expect(item).toMatchObject({ type: "event", title, time, leadMin });
@@ -174,6 +177,11 @@ describe("aviso pedido na frase", () => {
       { title: "Comprar pão", leadMin: null },
     ]);
     expect(one("me lembra 10 min antes de tomar o remédio às 22h")).toMatchObject({ title: "Tomar o remédio", time: "22:00", leadMin: 10 });
+  });
+
+  it("sem outra hora, \"me lembra daqui a 10 min\" é a hora do próprio lembrete", () => {
+    expect(one("me lembra daqui a 10 min de tirar o bolo")).toMatchObject({ time: "14:40", leadMin: null });
+    expect(one("chamar o João daqui a 10 min")).toMatchObject({ title: "Chamar o João", time: "14:40", leadMin: null });
   });
 
   it.each([
