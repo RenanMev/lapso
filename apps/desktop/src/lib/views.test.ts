@@ -25,6 +25,8 @@ function item(id: string, offset: number, overrides: Partial<Item> = {}): Item {
     updatedAt: now.toISOString(),
     completedAt: null,
     spentSec: 0,
+    moment: null,
+    afterId: null,
     ...overrides,
   };
 }

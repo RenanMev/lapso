@@ -166,3 +166,34 @@ test("Próximos mostra o dia cheio e sugere passar uma tarefa adiante", async ({
   await expect(page.getByRole("option", { selected: true })).toContainText("Viagem em janeiro");
   await expect(page.getByRole("option", { selected: true })).toBeInViewport();
 });
+
+test("encaixar depois de um evento, e acompanhar quando ele muda", async ({ open, lapso }) => {
+  lapso.add({ id: "call", title: "Call com o cliente", type: "event", date: TODAY, time: "16:00", duration_min: 60 });
+  lapso.add({ title: "Ligar pro banco", date: TODAY });
+  lapso.add({ title: "Pagar o boleto", date: TODAY });
+  const row = (title: string) => lapso.query(`SELECT date, time, moment, after_id FROM items WHERE title = '${title}'`)[0];
+  const page = await open();
+  await page.keyboard.press("p");
+  const choose = async (task: string, when: string) => {
+    await page.locator(".plan-item", { hasText: task }).getByRole("button", { name: "Quando der", exact: true }).click();
+    await page.getByRole("group", { name: `Quando fazer ${task}` }).getByRole("button", { name: when }).click();
+  };
+  await choose("Ligar pro banco", "Depois de Call com o cliente");
+  await choose("Pagar o boleto", "Depois do almoço");
+  await page.getByRole("button", { name: "Começar o dia" }).click();
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hoje");
+  await expect.poll(() => row("Ligar pro banco")).toEqual({ date: TODAY, time: "17:15", moment: "depois de Call com o cliente", after_id: "call" });
+  expect(row("Pagar o boleto")).toEqual({ date: TODAY, time: null, moment: "depois do almoço", after_id: null });
+  await expect(page.getByText("depois do almoço")).toBeVisible();
+
+  await page.getByText("Call com o cliente", { exact: true }).click();
+  await page.keyboard.press("d");
+  await expect.poll(() => row("Ligar pro banco")).toMatchObject({ date: "2026-12-11", time: "17:15", after_id: "call" });
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => row("Ligar pro banco")).toMatchObject({ date: TODAY, time: "17:15" });
+
+  await page.getByText("Ligar pro banco", { exact: true }).click();
+  await page.keyboard.press("d");
+  await expect.poll(() => row("Ligar pro banco")).toEqual({ date: "2026-12-11", time: "17:15", moment: null, after_id: null });
+});

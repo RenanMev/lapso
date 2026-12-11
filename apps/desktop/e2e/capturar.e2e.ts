@@ -108,3 +108,14 @@ test("sem transcrição escolhida, aponta para os Ajustes e não grava", async (
   await expect(bar.getByText("escolha a transcrição de voz em Ajustes")).toBeVisible();
   expect(lapso.called("start_recording")).toEqual([]);
 });
+
+test("o momento aparece separado do título", async ({ open, lapso }) => {
+  const page = await open("capture");
+  await page.getByLabel("Capturar").fill("ligar pro banco amanhã depois do almoço");
+  await expect(page.getByText("Amanhã · depois do almoço")).toBeVisible();
+  await page.keyboard.press("Enter");
+  const saved = () => lapso.query("SELECT type, title, date, moment, in_inbox FROM items")[0];
+  await expect.poll(saved).toEqual({
+    type: "task", title: "Ligar pro banco", date: "2026-12-11", moment: "depois do almoço", in_inbox: 0,
+  });
+});

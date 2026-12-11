@@ -40,6 +40,7 @@ function when(item: ParsedItem, today: string): string {
   if (item.date) parts.push(formatDay(item.date, today));
   if (item.time) parts.push(item.time);
   if (item.durationMin && item.time) parts.push(formatDuration(item.durationMin));
+  if (item.moment) parts.push(item.moment);
   return parts.join(" · ");
 }
 

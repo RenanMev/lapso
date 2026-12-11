@@ -30,7 +30,10 @@ async function mutate(label: string, items: Item[], change: (i: Item) => Partial
   const written: Item[] = [];
   try {
     for (const i of before) {
-      await writeAll([{ ...i, ...change(i), updatedAt: now }]);
+      const next = change(i);
+      // Quem muda o dia ou a hora de uma tarefa solta ela do evento que vinha antes.
+      const free = i.afterId && ("date" in next || "time" in next) ? { afterId: null, moment: null } : {};
+      await writeAll([{ ...i, ...free, ...next, updatedAt: now }]);
       written.push(i);
     }
   } finally {
@@ -69,9 +72,9 @@ export const bringToToday = (i: Item) =>
 
 export const startDay = (placed: DayPlan["placed"]) =>
   mutate("Dia planejado", placed.map((p) => p.item), (i) => {
-    const { time, min } = placed.find((p) => p.item.id === i.id)!;
+    const { time, min, moment, afterId } = placed.find((p) => p.item.id === i.id)!;
     // O tempo que costuma levar passa a valer, senão outra coisa caberia por cima.
-    return { date: today(), time, ...(min !== durationOf(i) && { durationMin: min }) };
+    return { date: today(), time, moment, afterId, ...(min !== durationOf(i) && { durationMin: min }) };
   });
 
 /** Tirar do Inbox com a data escolhida. */

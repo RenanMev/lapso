@@ -133,3 +133,43 @@ describe("parse", () => {
     expect(destinationFor(one("ideia: podcast"), "2026-12-08")).toBe("notes");
   });
 });
+
+describe("momento", () => {
+  it.each([
+    ["ligar pro banco amanhã depois do almoço", "Ligar pro banco", "depois do almoço", "2026-12-09"],
+    ["depois do almoço ligar pro banco amanhã", "Ligar pro banco", "depois do almoço", "2026-12-09"],
+    ["Tomar o remédio hoje Antes de Dormir", "Tomar o remédio", "antes de dormir", "2026-12-08"],
+    ["comprar pão depois de sair do trabalho", "Comprar pão", "depois de sair do trabalho", null],
+    ["arrumar a mala antes do jantar.", "Arrumar a mala", "antes do jantar", null],
+    ["ligar pra loja depois de amanhã depois da aula", "Ligar pra loja", "depois da aula", "2026-12-10"],
+  ])("%s", (text, title, moment, date) => {
+    expect(one(text)).toMatchObject({ title, moment, date, time: null });
+  });
+
+  it("sem data, vai pro Inbox", () => {
+    expect(destinationFor(one("ligar pro banco depois do almoço"), "2026-12-08")).toBe("inbox");
+  });
+
+  it("não muda o tipo nem a área do item", () => {
+    expect(one("comprar pão amanhã depois do trabalho").area).toBe(one("comprar pão amanhã").area);
+    expect(one("pão amanhã depois da aula").type).toBe("task");
+  });
+
+  it.each([
+    "ver quando sai o resultado",
+    "ligar pro banco depois da reunião com a Ana",
+    "mandar depois do almoço o relatório",
+    "pensar no que vem depois da escolha",
+    "ver o antes e depois da reforma",
+    "pagar o boleto depois de amanhã",
+    "ler o livro antes que acabe o prazo",
+    "depois do almoço",
+    "ligar pro banco quando der",
+  ])("não mexe em: %s", (text) => {
+    expect(one(text).moment).toBeNull();
+  });
+
+  it("'depois de amanhã' continua sendo data", () => {
+    expect(one("pagar o boleto depois de amanhã")).toMatchObject({ title: "Pagar o boleto", date: "2026-12-10" });
+  });
+});

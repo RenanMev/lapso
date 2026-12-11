@@ -19,6 +19,7 @@ pub struct AiItem {
     pub date: Option<String>,
     pub time: Option<String>,
     pub duration_min: Option<i64>,
+    pub moment: Option<String>,
     pub area: Option<String>,
     pub confidence: f64,
     pub in_inbox: bool,
@@ -96,10 +97,10 @@ async fn apply_in_tx(
     sqlx::query(
         "INSERT INTO items
            (id, capture_id, raw, type, title, date, time, duration_min, area, confidence,
-            status, in_inbox, ai_status, ai_attempts, user_edited, created_at, updated_at, completed_at)
+            status, in_inbox, ai_status, ai_attempts, user_edited, created_at, updated_at, completed_at, moment)
          SELECT value ->> 'id', ?1, ?2, value ->> 'type', value ->> 'title', value ->> 'date',
                 value ->> 'time', value ->> 'durationMin', value ->> 'area', value ->> 'confidence',
-                'open', value ->> 'inInbox', 'done', 0, 0, ?3, ?3, NULL
+                'open', value ->> 'inInbox', 'done', 0, 0, ?3, ?3, NULL, value ->> 'moment'
          FROM json_each(?4)",
     )
     .bind(capture_id)
@@ -151,6 +152,7 @@ mod tests {
             date: Some("2026-01-02".into()),
             time: None,
             duration_min: None,
+            moment: None,
             area: None,
             confidence: 0.95,
             in_inbox: false,
@@ -249,5 +251,31 @@ mod tests {
         let r = rows(&pool, "c1").await;
         assert_eq!(r.len(), 2);
         assert!(r.iter().all(|x| x.4 == "done"));
+    }
+
+    #[tokio::test]
+    async fn o_que_vem_depois_de_um_evento_anda_junto() {
+        let pool = pool().await;
+        seed(&pool, "c1").await;
+        let set = |sql: &'static str| sqlx::query(sql).execute(&pool);
+        set("UPDATE items SET type = 'event', date = '2026-12-10', time = '14:00', duration_min = 60 WHERE id = 'c1-a'").await.unwrap();
+        set("UPDATE items SET date = '2026-12-10', time = '15:15', after_id = 'c1-a' WHERE id = 'c1-b'").await.unwrap();
+        let after = || async {
+            let (date, time): (String, String) =
+                sqlx::query_as("SELECT date, time FROM items WHERE id = 'c1-b'").fetch_one(&pool).await.unwrap();
+            format!("{date} {time}")
+        };
+
+        set("UPDATE items SET time = '16:30' WHERE id = 'c1-a'").await.unwrap();
+        assert_eq!(after().await, "2026-12-10 17:45");
+        set("UPDATE items SET duration_min = 30 WHERE id = 'c1-a'").await.unwrap();
+        assert_eq!(after().await, "2026-12-10 17:15");
+        set("UPDATE items SET time = '23:30' WHERE id = 'c1-a'").await.unwrap();
+        assert_eq!(after().await, "2026-12-11 00:15");
+        set("UPDATE items SET time = '16:30' WHERE id = 'c1-a'").await.unwrap();
+        assert_eq!(after().await, "2026-12-10 17:15");
+        set("UPDATE items SET time = NULL WHERE id = 'c1-a'").await.unwrap();
+        set("UPDATE items SET title = 'outro', time = '16:30' WHERE id = 'c1-a'").await.unwrap();
+        assert_eq!(after().await, "2026-12-10 17:15");
     }
 }

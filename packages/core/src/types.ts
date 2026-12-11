@@ -21,6 +21,8 @@ export const parsedItemSchema = z.object({
   /** Hora local no formato HH:MM, ou null. */
   time: z.string().nullable(),
   durationMin: z.number().int().nullable(),
+  /** Situação em vez de horário: "depois do almoço". É só texto. */
+  moment: z.string().nullable(),
   area: z.enum(AREAS).nullable(),
   /** 0 a 1. */
   confidence: z.number(),
@@ -62,6 +64,8 @@ export interface Item extends ParsedItem {
   userEdited: boolean;
   /** Segundos de foco. */
   spentSec: number;
+  /** Evento depois do qual a tarefa foi encaixada. Se ele muda de horário, ela vai junto. */
+  afterId: string | null;
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
