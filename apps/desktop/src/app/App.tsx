@@ -7,6 +7,7 @@ import * as actions from "../lib/actions";
 import { processQueue } from "../lib/ai";
 import { syncVoiceShortcut } from "../lib/audio";
 import { loadItems, onChanged } from "../lib/db";
+import { suggestions, timeOn, type Suggestion } from "../lib/inbox";
 import { agenda, type DayPlan } from "../lib/plan";
 import { bounds, buildView, dayHeading, inboxCount, navigable, pickTarget, type View } from "../lib/views";
 import { FocusMode } from "./FocusMode";
@@ -91,6 +92,11 @@ export function App() {
   const model = useMemo(() => buildView(view, items, now, area, revealedId), [view, items, now, area, revealedId]);
   const nav = useMemo(() => (planning ? [] : navigable(model, collapsed)), [planning, model, collapsed]);
   const selected = nav.find((i) => i.id === selectedId) ?? nav[0] ?? null;
+
+  const choices = useMemo(
+    () => (view === "inbox" && selected ? suggestions(selected, items, now) : []),
+    [view, selected, items, now],
+  );
 
   const inbox = useMemo(() => inboxCount(area ? items.filter((i) => i.area === area) : items), [items, area]);
 
@@ -192,6 +198,7 @@ export function App() {
       e.preventDefault();
       fn();
     };
+    const choose = (n: number) => choices[n] && act(actions.decide(choices[n]));
     if (focused) return tinykeys(window, { x: guard(finishFocus), Escape: guard(() => setFocused(null)), "n n": guard(capture) });
     return tinykeys(window, {
       j: guard(() => move(1)),
@@ -205,9 +212,13 @@ export function App() {
       f: guard(() => selected?.status === "open" && setFocused(selected)),
       // Enter no CTA do vazio, no cabeçalho e em Planejar é do botão; nos demais focos (ex.: barra lateral) age no item.
       Enter: (e) => {
-        if (e.target instanceof HTMLElement && e.target.closest(".empty-action, .mh, .plan, .acts, .timeline")) return;
-        guard(() => (view === "inbox" ? act(actions.acceptSuggestion) : selected && setEditingId(selected.id)))(e);
+        if (e.target instanceof HTMLElement && e.target.closest(".empty-action, .mh, .plan, .acts, .decide, .timeline")) return;
+        guard(() => (view === "inbox" ? choose(0) : selected && setEditingId(selected.id)))(e);
       },
+      "1": guard(() => choose(0)),
+      "2": guard(() => choose(1)),
+      "3": guard(() => choose(2)),
+      "4": guard(() => choose(3)),
       Backspace: guard(() => view === "inbox" && act(actions.discard)),
       Delete: guard(() => act(actions.discard)),
       "g h": guard(() => goTo("today")),
@@ -226,7 +237,7 @@ export function App() {
         setPaletteOpen((o) => !o);
       },
     });
-  }, [modal, focused, finishFocus, move, act, selected, view, goTo, openPlan, capture, doUndo]);
+  }, [modal, focused, finishFocus, move, act, selected, choices, view, goTo, openPlan, capture, doUndo]);
 
   const paletteActions: PaletteAction[] = [
     { id: "capture", label: "Capturar", icon: "plus", keys: "N N", group: "Geral", run: capture },
@@ -235,9 +246,7 @@ export function App() {
     ...viewActions(goTo),
     ...(selected
       ? ([
-          ...(selected.inInbox
-            ? [{ id: "accept", label: "Aceitar sugestão", icon: "corner", keys: "↵", run: () => act(actions.acceptSuggestion) }]
-            : []),
+          ...choices.map((c, n) => ({ id: `choice${n}`, label: c.label, icon: "corner", keys: String(n + 1), run: () => act(actions.decide(c)) })),
           ...(selected.status === "open"
             ? [{ id: "focus", label: "Focar", icon: "focus", keys: "F", run: () => setFocused(selected) }]
             : []),
@@ -268,6 +277,14 @@ export function App() {
       persist(actions.rename(item, title)).then((label) => label !== null && showToast(label));
     },
     onCancelEdit: () => setEditingId(null),
+    decide:
+      view === "inbox" && selected?.id === item.id
+        ? {
+            choices,
+            onChoose: (choice: Suggestion) => act(actions.decide(choice)),
+            onDay: (date: string) => act(actions.decide({ date, time: timeOn(item, date, now) })),
+          }
+        : undefined,
   });
 
   const subtitle = { today: dayText(today), inbox: "incertos ou sem data", upcoming: "7 dias", notes: "ideias e anotações" }[view];
