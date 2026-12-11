@@ -498,9 +498,10 @@ function cleanTitle(original: string, spans: Array<[number, number]>, prefixLen:
 export function parseSegment(text: string, now: Date, inheritedDate: string | null = null): ParsedItem {
   const norm = normalize(text);
   const ex = extract(norm, now);
-  // O momento e o aviso não dizem o que o item é: "pão depois da aula" não é uma aula.
+  // Datas, horas, o momento e o aviso não dizem o que o item é: "pão depois da aula" não é uma aula.
+  // Sem eles, "me lembra daqui a 10 min de tirar o bolo" perde o "de" junto com o "me lembra".
   let subject = norm;
-  for (const span of [ex.moment, ex.lead]) {
+  for (const span of [ex.moment, ...ex.spans]) {
     if (span) subject = subject.slice(0, span[0]).padEnd(span[1]) + subject.slice(span[1]);
   }
   const cls = classify(subject, ex.time !== null);
