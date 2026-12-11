@@ -42,6 +42,12 @@ Aperte `P`, marque o que entra hoje e veja se cabe. O Lapso encaixa as tarefas n
 
 <img src="docs/imagens/planejar.png" alt="Tela Planejar o dia: à esquerda, quatro tarefas marcadas, uma delas com o aviso Não cabe hoje; à direita, os horários do dia com as outras três encaixadas.">
 
+### Modo foco
+
+Aperte `F` em um item para trabalhar só nele, com 25 minutos no relógio. Quando o tempo acaba, o Lapso avisa, mesmo escondido na bandeja.
+
+<img src="docs/imagens/foco.png" alt="Modo foco: relógio com o tempo restante, o título da tarefa, os botões Pausar, mais 5 minutos e Concluir, e o próximo compromisso no rodapé.">
+
 ### Inbox, Próximos, paleta e Ajustes
 
 <table>
@@ -109,6 +115,7 @@ Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em te
 | Ajustes | `Ctrl+,` |
 | Ir para Hoje, Inbox, Próximos ou Notas | `G H`, `G I`, `G P` ou `G N` |
 | Planejar o dia | `P` |
+| Focar no item | `F` |
 | Descer ou subir | `J` ou `K` |
 | Concluir | `X` |
 | Adiar para amanhã | `D` |
@@ -153,8 +160,7 @@ packages/core   Parser em português, regras e conversa com a IA
 
 ## O que vem por aí
 
-- **Primeiro:** [modo foco](https://github.com/RenanMev/lapso/issues/16)
-- **Depois:** [linha do tempo](https://github.com/RenanMev/lapso/issues/18), [Inbox mais rápido](https://github.com/RenanMev/lapso/issues/19), [dias cheios em Próximos](https://github.com/RenanMev/lapso/issues/20) e [painel na bandeja](https://github.com/RenanMev/lapso/issues/21)
+- **Primeiro:** [linha do tempo](https://github.com/RenanMev/lapso/issues/18), [Inbox mais rápido](https://github.com/RenanMev/lapso/issues/19), [dias cheios em Próximos](https://github.com/RenanMev/lapso/issues/20) e [painel na bandeja](https://github.com/RenanMev/lapso/issues/21)
 - **Ainda em decisão:** [Google Agenda, Outlook e Notion](https://github.com/RenanMev/lapso/issues/23) e [iPhone](https://github.com/RenanMev/lapso/issues/24)
 
 ## Como contribuir

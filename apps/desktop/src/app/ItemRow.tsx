@@ -32,7 +32,7 @@ function hints(item: Item, view: View, today: string): Array<[string, string]> {
   if (item.status === "done") return [["X", "reabrir"]];
   if (view === "upcoming") return [["X", "concluir"], ["E", "editar"], ["T", "trazer pra hoje"]];
   if (view === "notes") return [["X", "concluir"], ["E", "editar"]];
-  return [["X", "concluir"], ["D", "adiar"], ["E", "editar"]];
+  return [["F", "focar"], ["X", "concluir"], ["D", "adiar"], ["E", "editar"]];
 }
 
 function focusText({ kind, start, end }: Focus, now: Date): string {

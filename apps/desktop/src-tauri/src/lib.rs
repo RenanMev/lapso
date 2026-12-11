@@ -6,7 +6,9 @@ mod audio;
 mod capture_db;
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -14,6 +16,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tauri_plugin_notification::NotificationExt as _;
 use tauri_plugin_sql::{DbInstances, DbPool, Migration, MigrationKind};
 
 const DEFAULT_SHORTCUT: &str = "Ctrl+Alt+N";
@@ -49,6 +52,7 @@ struct ShortcutStatus {
 struct AppState {
     status: Mutex<ShortcutStatus>,
     voice: Mutex<Option<Shortcut>>,
+    alarm: AtomicU64,
 }
 
 fn settings_path(app: &AppHandle) -> Option<PathBuf> {
@@ -177,6 +181,27 @@ fn set_voice_shortcut(app: AppHandle, accelerator: Option<String>) -> Result<(),
     result
 }
 
+#[tauri::command]
+fn set_focus_alarm(app: AppHandle, ends_at: Option<u64>, title: String) {
+    let alarm = app.state::<AppState>().alarm.fetch_add(1, Ordering::SeqCst) + 1;
+    let Some(ends_at) = ends_at else { return };
+    let ends_at = UNIX_EPOCH + Duration::from_millis(ends_at);
+    std::thread::spawn(move || {
+        while let Ok(left) = ends_at.duration_since(SystemTime::now()) {
+            std::thread::sleep(left.min(Duration::from_secs(1)));
+            if app.state::<AppState>().alarm.load(Ordering::SeqCst) != alarm {
+                return;
+            }
+        }
+        let looking = app.get_webview_window("main").is_some_and(|w| w.is_focused().unwrap_or(false));
+        if !looking {
+            if let Err(e) = app.notification().builder().title("Acabou o tempo de foco").body(title).show() {
+                eprintln!("notificação: {e}");
+            }
+        }
+    });
+}
+
 /// Aplica o resultado da IA numa transação, usando o pool que o plugin SQL já abriu.
 #[tauri::command]
 async fn apply_ai_result(
@@ -250,6 +275,7 @@ pub fn run() {
                 })
                 .build(),
         )
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::Builder::new().args(["--hidden"]).build())
         .plugin(tauri_plugin_sql::Builder::default().add_migrations(DB_URL, migrations()).build())
         .manage(AppState::default())
@@ -261,6 +287,7 @@ pub fn run() {
             get_shortcut_status,
             set_shortcut,
             set_voice_shortcut,
+            set_focus_alarm,
             apply_ai_result,
             ai::ai_request,
             ai::cancel_ai_request,

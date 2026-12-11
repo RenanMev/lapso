@@ -7,8 +7,9 @@ import * as actions from "../lib/actions";
 import { processQueue } from "../lib/ai";
 import { syncVoiceShortcut } from "../lib/audio";
 import { loadItems, onChanged } from "../lib/db";
-import type { DayPlan } from "../lib/plan";
-import { buildView, inboxCount, navigable, pickTarget, type View } from "../lib/views";
+import { agenda, type DayPlan } from "../lib/plan";
+import { bounds, buildView, inboxCount, navigable, pickTarget, type View } from "../lib/views";
+import { FocusMode } from "./FocusMode";
 import { Icon } from "./Icon";
 import { ItemRow } from "./ItemRow";
 import { Palette, viewActions, type PaletteAction } from "./Palette";
@@ -54,6 +55,7 @@ export function App() {
   const [items, setItems] = useState<Item[]>([]);
   const [view, setView] = useState<View>("today");
   const [planning, setPlanning] = useState(false);
+  const [focused, setFocused] = useState<Item | null>(null);
   const [area, setArea] = useState<Area | null>(null);
   const [revealedId, setRevealedId] = useState<string>();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -172,6 +174,14 @@ export function App() {
     setPlanning(false);
   };
 
+  const finishFocus = useCallback(async () => {
+    if (!focused) return;
+    const label = await persist(actions.toggleDone(focused));
+    if (label === null) return;
+    setFocused(null);
+    showToast(label);
+  }, [focused, persist, showToast]);
+
   const doUndo = useCallback(async () => {
     const label = await persist(actions.undo().then((l) => ({ l })));
     if (label === null) return;
@@ -188,6 +198,7 @@ export function App() {
       e.preventDefault();
       fn();
     };
+    if (focused) return tinykeys(window, { x: guard(finishFocus), Escape: guard(() => setFocused(null)), "n n": guard(capture) });
     return tinykeys(window, {
       j: guard(() => move(1)),
       ArrowDown: guard(() => move(1)),
@@ -197,6 +208,7 @@ export function App() {
       d: guard(() => act(actions.deferToTomorrow)),
       t: guard(() => act(actions.bringToToday)),
       e: guard(() => selected && setEditingId(selected.id)),
+      f: guard(() => selected?.status === "open" && setFocused(selected)),
       // Enter no CTA do vazio, no cabeçalho e em Planejar é do botão; nos demais focos (ex.: barra lateral) age no item.
       Enter: (e) => {
         if (e.target instanceof HTMLElement && e.target.closest(".empty-action, .mh, .plan")) return;
@@ -220,7 +232,7 @@ export function App() {
         setPaletteOpen((o) => !o);
       },
     });
-  }, [modal, move, act, selected, view, goTo, openPlan, capture, doUndo]);
+  }, [modal, focused, finishFocus, move, act, selected, view, goTo, openPlan, capture, doUndo]);
 
   const paletteActions: PaletteAction[] = [
     { id: "capture", label: "Capturar", icon: "plus", keys: "N N", group: "Geral", run: capture },
@@ -231,6 +243,9 @@ export function App() {
       ? ([
           ...(selected.inInbox
             ? [{ id: "accept", label: "Aceitar sugestão", icon: "corner", keys: "↵", run: () => act(actions.acceptSuggestion) }]
+            : []),
+          ...(selected.status === "open"
+            ? [{ id: "focus", label: "Focar", icon: "focus", keys: "F", run: () => setFocused(selected) }]
             : []),
           { id: "done", label: selected.status === "done" ? "Reabrir" : "Concluir", icon: "check", keys: "X", run: () => act(actions.toggleDone) },
           { id: "defer", label: "Adiar pra amanhã", icon: "next", keys: "D", run: () => act(actions.deferToTomorrow) },
@@ -267,6 +282,36 @@ export function App() {
     setPaletteOpen(true);
   };
   const empty = !model.focus && model.sections.every((s) => s.items.length === 0);
+
+  const notice = toast && (
+    <div className="pill toast" role="status">
+      {toast.undo && (
+        <span className="ck">
+          <Icon name="check" />
+        </span>
+      )}
+      <span>
+        {toast.msg}
+        {toast.undo && <span className="m"> · Ctrl Z desfaz</span>}
+      </span>
+    </div>
+  );
+
+  if (focused) {
+    return (
+      <div className="win">
+        <TitleBar />
+        <FocusMode
+          item={focused}
+          next={agenda(items, now).find((i) => i.id !== focused.id && bounds(i)!.start > now)}
+          onCapture={capture}
+          onDone={finishFocus}
+          onClose={() => setFocused(null)}
+        />
+        {notice}
+      </div>
+    );
+  }
 
   return (
     <div className="win">
@@ -397,19 +442,7 @@ export function App() {
       <StatusBar shortcut={shortcutKeys} onCapture={capture} onPalette={openPalette} />
 
       {settingsOpen && <Settings status={shortcut} onClose={() => setSettingsOpen(false)} />}
-      {toast && (
-        <div className="pill toast" role="status">
-          {toast.undo && (
-            <span className="ck">
-              <Icon name="check" />
-            </span>
-          )}
-          <span>
-            {toast.msg}
-            {toast.undo && <span className="m"> · Ctrl Z desfaz</span>}
-          </span>
-        </div>
-      )}
+      {notice}
     </div>
   );
 }
