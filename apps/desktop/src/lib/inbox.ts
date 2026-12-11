@@ -1,6 +1,6 @@
-import { addDays, daysBetween, formatDay, formatDayLong, startOfDay, toHHMM, toISODate, type Item } from "@lapso/core";
+import { addDays, startOfDay, toHHMM, toISODate, type Item } from "@lapso/core";
 import { freeSlots } from "./plan";
-import { durationOf } from "./views";
+import { dayName, durationOf } from "./views";
 
 const MAX = 4;
 const SATURDAY = 6;
@@ -21,8 +21,7 @@ export function timeOn(item: Item, date: string, now: Date): string | null {
 }
 
 function label(date: string, time: string | null, today: string): string {
-  const days = daysBetween(today, date);
-  const day = days > 1 && days < 7 ? formatDayLong(date).split(",")[0]! : formatDay(date, today);
+  const day = dayName(date, today);
   return [day[0]!.toUpperCase() + day.slice(1), time].filter(Boolean).join(", ");
 }
 

@@ -1275,6 +1275,138 @@ body.capture-body {
 }
 
 /* ------------------------------------------------------------------ */
+/* Próximos                                                           */
+
+.week {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(156px, 1fr);
+  gap: 6px;
+}
+
+.week section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 6px;
+}
+
+.week-day {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.week-day span {
+  font-size: 11.5px;
+  color: var(--dim);
+}
+
+.week-bar {
+  flex: none;
+  height: 3px;
+  margin: 0 4px 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.week-bar i {
+  display: block;
+  height: 100%;
+  background: var(--muted);
+  transition: width 0.25s;
+}
+
+.week .full .week-bar i {
+  background: var(--rm);
+}
+
+.week .full .week-day span {
+  color: var(--rm);
+}
+
+.week .search-reveal {
+  padding: 0 4px;
+  font-size: 11.5px;
+}
+
+.week .r {
+  grid-template-columns: 18px 1fr;
+  gap: 0 6px;
+  min-height: 0;
+  padding: 7px 9px;
+  font-size: 13px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.week .r.sel {
+  background: rgba(255, 255, 255, 0.085);
+}
+
+.week .r .tm:empty {
+  display: none;
+}
+
+.week .r .mark {
+  grid-area: 1 / 1;
+}
+
+.week .r .tm,
+.week .r .ti,
+.week .r .end {
+  grid-column: 2;
+}
+
+.week .r .ti {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.week .r .meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.week .r .hint {
+  display: none;
+}
+
+.week-tip {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 28px 20px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-size: 13px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: 0 0 0 1px var(--line) inset;
+}
+
+.week-tip span {
+  flex: 1 1 240px;
+  color: var(--text);
+}
+
+.week-tip .btn:nth-last-child(2) {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.week-tip .btn:nth-last-child(2):hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+/* ------------------------------------------------------------------ */
 /* Linha do tempo                                                     */
 
 .timeline {

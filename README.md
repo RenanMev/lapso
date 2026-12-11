@@ -53,7 +53,7 @@ Aperte `F` em um item para trabalhar só nele, com 25 minutos no relógio. Quand
 <table>
   <tr>
     <td width="50%"><img src="docs/imagens/inbox.png" alt="Tela Inbox com três itens sem data. O primeiro está aberto, com as sugestões Hoje às 14:30, Hoje, Amanhã e Sábado."><br><b>Inbox</b>: o que ficou sem data ou incerto espera você decidir, com uma tecla por item.</td>
-    <td width="50%"><img src="docs/imagens/proximos.png" alt="Tela Próximos com os compromissos separados por dia."><br><b>Próximos</b>: os próximos sete dias.</td>
+    <td width="50%"><img src="docs/imagens/proximos.png" alt="Tela Próximos com uma coluna por dia. Amanhã está cheio, e o Lapso sugere passar uma tarefa para sábado."><br><b>Próximos</b>: os próximos sete dias, e o quanto cada um já está cheio.</td>
   </tr>
   <tr>
     <td><img src="docs/imagens/paleta.png" alt="Paleta de comandos aberta sobre a tela Hoje."><br><b>Paleta</b>: <code>Ctrl+K</code> busca itens e roda comandos.</td>
@@ -160,7 +160,7 @@ packages/core   Parser em português, regras e conversa com a IA
 
 ## O que vem por aí
 
-- **Primeiro:** [dias cheios em Próximos](https://github.com/RenanMev/lapso/issues/20) e [painel na bandeja](https://github.com/RenanMev/lapso/issues/21)
+- **Primeiro:** [painel na bandeja](https://github.com/RenanMev/lapso/issues/21)
 - **Ainda em decisão:** [Google Agenda, Outlook e Notion](https://github.com/RenanMev/lapso/issues/23) e [iPhone](https://github.com/RenanMev/lapso/issues/24)
 
 ## Como contribuir
