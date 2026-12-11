@@ -2119,6 +2119,21 @@ body.capture-body {
   accent-color: var(--text);
 }
 
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.choices .btn {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.choices .btn[aria-pressed="true"] {
+  color: #0b0b0d;
+  background: var(--text);
+}
+
 .dialog-actions {
   display: flex;
   justify-content: flex-end;

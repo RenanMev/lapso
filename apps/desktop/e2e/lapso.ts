@@ -95,6 +95,7 @@ class Lapso {
       case "hide_capture":
       case "set_voice_shortcut":
       case "set_focus_alarm":
+      case "set_focusing":
       case "cancel_ai_request":
       case "start_recording":
       case "stop_recording":
@@ -145,8 +146,8 @@ function fakeTauri(label: string) {
   };
 }
 
-export const emit = (page: Page, event: string) =>
-  page.evaluate((event) => (window as any).__TAURI_INTERNALS__.invoke("plugin:event|emit", { event }), event);
+export const emit = (page: Page, event: string, payload?: unknown) =>
+  page.evaluate((args) => (window as any).__TAURI_INTERNALS__.invoke("plugin:event|emit", args), { event, payload });
 
 export const freeze = async (page: Page) => page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
 

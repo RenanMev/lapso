@@ -4,6 +4,7 @@
 mod ai;
 mod audio;
 mod capture_db;
+mod notices;
 mod panel;
 
 use std::path::PathBuf;
@@ -203,6 +204,11 @@ fn set_focus_alarm(app: AppHandle, ends_at: Option<u64>, title: String) {
     });
 }
 
+#[tauri::command]
+fn set_focusing(state: tauri::State<'_, notices::Focusing>, active: bool) {
+    state.0.store(active, Ordering::SeqCst);
+}
+
 /// Aplica o resultado da IA numa transação, usando o pool que o plugin SQL já abriu.
 #[tauri::command]
 async fn apply_ai_result(
@@ -282,6 +288,7 @@ pub fn run() {
         .manage(AppState::default())
         .manage(audio::Recorder::default())
         .manage(panel::Panel::default())
+        .manage(notices::Focusing::default())
         .invoke_handler(tauri::generate_handler![
             show_capture,
             hide_capture,
@@ -290,6 +297,7 @@ pub fn run() {
             set_shortcut,
             set_voice_shortcut,
             set_focus_alarm,
+            set_focusing,
             apply_ai_result,
             ai::ai_request,
             ai::cancel_ai_request,
@@ -372,6 +380,8 @@ pub fn run() {
                 tray = tray.icon(icon.clone());
             }
             tray.build(app)?;
+
+            notices::start(&handle);
 
             let args: Vec<String> = std::env::args().collect();
             if args.iter().any(|a| a == "--capture" || a == "--voice") {

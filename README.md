@@ -48,6 +48,10 @@ Aperte `F` em um item para trabalhar só nele, com 25 minutos no relógio. Quand
 
 <img src="docs/imagens/foco.png" alt="Modo foco: relógio com o tempo restante, o título da tarefa, os botões Pausar, mais 5 minutos e Concluir, e o próximo compromisso no rodapé.">
 
+### Avisos na hora
+
+Quando chega o horário de um lembrete ou tarefa, o Lapso avisa, e dá para concluir ou adiar ali mesmo. Eventos avisam 10 minutos antes. Em Ajustes, você muda o tempo, esconde o título ou desliga tudo.
+
 ### Inbox, Próximos, paleta e Ajustes
 
 <table>

@@ -4,6 +4,7 @@ import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { processQueue } from "../lib/ai";
 import { DEFAULT_VOICE_SHORTCUT, getVoiceSettings, syncVoiceShortcut } from "../lib/audio";
 import { setSetting } from "../lib/db";
+import { DEFAULT_NOTICES, LEADS, getNoticeSettings, saveNoticeSettings } from "../lib/notices";
 import { conflictsWithTyping } from "../lib/shortcut";
 import { AUDIO_AI, AiSettings, TEXT_AI, type AiSettingsHandle } from "./AiSettings";
 import { Icon } from "./Icon";
@@ -27,6 +28,7 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
   const [autostart, setAutostart] = useState(false);
   const [shortcut, setShortcut] = useState(status?.accelerator ?? "");
   const [shortcutError, setShortcutError] = useState<string | null>(null);
+  const [notices, setNotices] = useState(DEFAULT_NOTICES);
   const [mic, setMic] = useState("");
   const [mics, setMics] = useState<Array<{ id: string; name: string }>>([]);
   const [voiceShortcut, setVoiceShortcut] = useState(DEFAULT_VOICE_SHORTCUT);
@@ -34,6 +36,7 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
 
   useEffect(() => {
     isEnabled().then(setAutostart).catch(() => setAutostart(false));
+    getNoticeSettings().then(setNotices);
     getVoiceSettings().then((v) => {
       setMic(v.mic);
       setVoiceShortcut(v.shortcut);
@@ -59,6 +62,7 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
 
   const save = async () => {
     if (!(await ai.current?.save()) || !(await audio.current?.save())) return;
+    await saveNoticeSettings(notices);
     await setSetting("audio_mic", mic);
     try {
       await syncVoiceShortcut(voiceShortcut);
@@ -133,6 +137,34 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
             <span className="help">Abre a barra já ouvindo, de qualquer app. Aperte de novo para terminar.</span>
           </ShortcutField>
         </AiSettings>
+        <hr />
+
+        <label className="check-field">
+          <input type="checkbox" checked={notices.on} onChange={(e) => setNotices({ ...notices, on: e.target.checked })} />
+          Avisar na hora de cada item
+        </label>
+        {notices.on && (
+          <>
+            <div className="field" role="group" aria-label="Avisar eventos quanto tempo antes">
+              <label>Antes de cada evento</label>
+              <div className="choices">
+                {LEADS.map((lead) => (
+                  <button key={lead} className="btn" aria-pressed={notices.lead === lead} onClick={() => setNotices({ ...notices, lead })}>
+                    {lead} min
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="check-field">
+              <input type="checkbox" checked={notices.wait} onChange={(e) => setNotices({ ...notices, wait: e.target.checked })} />
+              Em foco, deixar lembretes e tarefas para o fim
+            </label>
+            <label className="check-field">
+              <input type="checkbox" checked={notices.title} onChange={(e) => setNotices({ ...notices, title: e.target.checked })} />
+              Mostrar o título no aviso
+            </label>
+          </>
+        )}
         <hr />
 
         <label className="check-field">
