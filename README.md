@@ -106,6 +106,14 @@ Com **Conversar e mudar meus itens** ligado, a barra também entende pedidos, co
 
 <img src="docs/imagens/conversa.png" width="560" alt="Barra de captura com o pedido para jogar o relatório para amanhã, a resposta da IA e duas mudanças marcadas para confirmar.">
 
+A conversa também ajuda com o que está fora do Lapso. Cada uma destas opções pode ser desligada em Ajustes:
+
+- `anota o que eu copiei`: transforma o texto copiado em itens. O Lapso só lê o texto copiado quando você pede. Com ele na conversa, a IA só pode criar itens.
+- `abre o link da reunião`: abre um link que está nos seus itens, depois que você vê o endereço e confirma.
+- `avisa a Ana que vou atrasar 10 min`: deixa a mensagem pronta para colar. Se quiser, o WhatsApp abre com ela. Quem envia é sempre você.
+
+<img src="docs/imagens/mensagem.png" width="560" alt="Barra de captura com a mensagem pronta para a Ana e a opção de abrir no WhatsApp desmarcada.">
+
 Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em texto: Groq, OpenAI, Mistral, OpenRouter, um servidor no seu computador ou outro compatível com a OpenAI. Vem desligada. Depois de ligar, aperte `Ctrl+Alt+M` em qualquer app: a barra abre já ouvindo. Fale por até 2 minutos e aperte de novo. O texto aparece para você conferir antes de salvar. O microfone e o atalho também se trocam ali.
 
 ## Privacidade
@@ -114,7 +122,7 @@ Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em te
 - **Com a IA desligada, o texto não sai da máquina.** Esse é o padrão.
 - **Com a IA ligada, o que você escreve vai para a IA escolhida**, inclusive enquanto digita, para montar a prévia. Com o Ollama no seu computador, nada sai dele.
 - **Com mais de uma IA ligada em "Escolher o modelo por mim"**, o texto vai para a mais barata e, se ela falhar, para a próxima. Por isso, pode chegar a mais de uma empresa.
-- **Com "Conversar e mudar meus itens" ligado**, um pedido leva à IA os títulos, datas e horários dos itens que ela consultar. Vem desligado.
+- **Com "Conversar e mudar meus itens" ligado**, um pedido leva à IA os títulos, datas e horários dos itens que ela consultar. Vem desligado. Com `anota o que eu copiei`, o texto copiado também vai.
 - `Ctrl+Enter` salva sem esperar a IA, mas a prévia pode já ter sido enviada.
 - **O microfone só liga quando você pede**, e desliga se a barra fechar ou perder o foco. Ao terminar, o áudio vai para o serviço que você escolheu e some do Lapso quando você salva ou fecha a barra. Ele nunca é gravado em disco.
 - A chave da IA fica no cofre de senhas do sistema.
