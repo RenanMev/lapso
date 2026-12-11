@@ -32,9 +32,9 @@ Isso funciona **sem internet e sem conta**, com um parser em português que roda
 
 ### Hoje
 
-O que está acontecendo agora, o que vem depois e o que não tem hora marcada.
+O que está acontecendo agora, o que vem depois e o que não tem hora marcada, com o dia inteiro ao lado. O que ficou pra trás espera no fim da lista, sem cobrança: faça hoje, escolha outro dia ou deixe pra lá.
 
-<img src="docs/imagens/hoje.png" alt="Tela Hoje: a tarefa de agora com barra de progresso, os compromissos de mais tarde e as tarefas sem horário.">
+<img src="docs/imagens/hoje.png" alt="Tela Hoje: a tarefa de agora com barra de progresso, os compromissos de mais tarde, as tarefas sem horário e o que ficou pra trás. Ao lado, a linha do tempo com os itens e os horários livres.">
 
 ### Planejar o dia
 
@@ -160,7 +160,7 @@ packages/core   Parser em português, regras e conversa com a IA
 
 ## O que vem por aí
 
-- **Primeiro:** [linha do tempo](https://github.com/RenanMev/lapso/issues/18), [Inbox mais rápido](https://github.com/RenanMev/lapso/issues/19), [dias cheios em Próximos](https://github.com/RenanMev/lapso/issues/20) e [painel na bandeja](https://github.com/RenanMev/lapso/issues/21)
+- **Primeiro:** [Inbox mais rápido](https://github.com/RenanMev/lapso/issues/19), [dias cheios em Próximos](https://github.com/RenanMev/lapso/issues/20) e [painel na bandeja](https://github.com/RenanMev/lapso/issues/21)
 - **Ainda em decisão:** [Google Agenda, Outlook e Notion](https://github.com/RenanMev/lapso/issues/23) e [iPhone](https://github.com/RenanMev/lapso/issues/24)
 
 ## Como contribuir

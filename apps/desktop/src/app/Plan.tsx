@@ -1,20 +1,19 @@
 import { useState } from "react";
-import { formatDay, formatDuration, type Item } from "@lapso/core";
+import { formatDuration, type Item } from "@lapso/core";
 import { agenda, planDay, plannable, type DayPlan } from "../lib/plan";
-import { durationOf } from "../lib/views";
+import { durationOf, lateText } from "../lib/views";
 import { Icon } from "./Icon";
 
 interface Props {
   items: Item[];
   now: Date;
-  today: string;
   onStart: (plan: DayPlan) => void;
   onClose: () => void;
 }
 
-const origin = (item: Item, today: string) =>
+const origin = (item: Item, now: Date) =>
   [
-    item.date! < today ? `ficou de ${formatDay(item.date!, today)}` : item.time && `era às ${item.time}`,
+    lateText(item, now),
     item.area && item.area[0]!.toUpperCase() + item.area.slice(1),
   ]
     .filter(Boolean)
@@ -26,7 +25,7 @@ function verdict({ unfit, usedMin, freeMin }: DayPlan): string {
   return usedMin > freeMin * 0.75 ? "Cabe, mas fica justo" : "Cabe com folga";
 }
 
-export function Plan({ items, now, today, onStart, onClose }: Props) {
+export function Plan({ items, now, onStart, onClose }: Props) {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const tasks = plannable(items, now);
   const plan = planDay(items, tasks.filter((t) => chosen.has(t.id)), now);
@@ -68,7 +67,7 @@ export function Plan({ items, now, today, onStart, onClose }: Props) {
               </span>
               <span className="ti">
                 {t.title}
-                <small>{plan.unfit.includes(t) ? <span className="late">Não cabe hoje</span> : origin(t, today)}</small>
+                <small>{plan.unfit.includes(t) ? <span className="late">Não cabe hoje</span> : origin(t, now)}</small>
               </span>
               <span className="mono">{formatDuration(durationOf(t))}</span>
             </button>

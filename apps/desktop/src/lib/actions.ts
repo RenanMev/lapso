@@ -1,5 +1,5 @@
 /** Ações sobre itens. Toda ação guarda o estado anterior para o Ctrl+Z. */
-import { addDays, toISODate, type Item } from "@lapso/core";
+import { addDays, toHHMM, toISODate, type Item } from "@lapso/core";
 import { writeItem } from "./db";
 import type { DayPlan } from "./plan";
 
@@ -50,8 +50,16 @@ export const toggleDone = (i: Item) =>
 export const deferToTomorrow = (i: Item) =>
   mutate("Adiado pra amanhã", [i], () => ({ date: tomorrow(), inInbox: false, userEdited: true }));
 
+export const deferTo = (date: string) => (i: Item) =>
+  mutate("Adiado", [i], () => ({ date, inInbox: false, userEdited: true }));
+
 export const bringToToday = (i: Item) =>
-  mutate("Trazido pra hoje", [i], () => ({ date: today(), inInbox: false, userEdited: true }));
+  mutate("Trazido pra hoje", [i], (x) => ({
+    date: today(),
+    time: x.time && x.time > toHHMM(new Date()) ? x.time : null,
+    inInbox: false,
+    userEdited: true,
+  }));
 
 export const startDay = (placed: DayPlan["placed"]) =>
   mutate("Dia planejado", placed.map((p) => p.item), (i) => ({

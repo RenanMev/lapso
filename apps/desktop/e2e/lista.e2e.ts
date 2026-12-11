@@ -45,3 +45,44 @@ test("Planejar o dia dá horário ao que foi marcado", async ({ open, lapso }) =
     { title: "Estudar inglês", time: "15:30" },
   ]);
 });
+
+test("o que ficou pra trás tem três saídas, e todas desfazem", async ({ open, lapso }) => {
+  lapso.add({ title: "Ligar para o fornecedor", date: "2026-12-08", time: "09:00" });
+  const item = () => lapso.query("SELECT date, time, status FROM items")[0];
+  const before = item();
+  const page = await open();
+  const row = page.getByRole("option", { name: "Ligar para o fornecedor" });
+
+  const exits: Array<[() => Promise<void>, object]> = [
+    [() => row.getByRole("button", { name: "Fazer hoje" }).click(), { date: TODAY, time: null, status: "open" }],
+    [
+      async () => {
+        await row.getByRole("button", { name: "Outro dia" }).click();
+        await page.getByRole("button", { name: "sáb 12" }).click();
+      },
+      { date: "2026-12-12", time: "09:00", status: "open" },
+    ],
+    [() => row.getByRole("button", { name: "Deixar pra lá" }).click(), { ...before, status: "discarded" }],
+  ];
+  for (const [leave, after] of exits) {
+    await leave();
+    await expect.poll(item).toEqual(after);
+    await page.keyboard.press("Control+z");
+    await expect.poll(item).toEqual(before);
+    await expect(row).toBeVisible();
+  }
+});
+
+test("a linha do tempo não cobre itens e some na janela estreita", async ({ open, lapso }) => {
+  for (const title of ["Call com o cliente", "Reunião do condomínio"]) {
+    lapso.add({ title, type: "event", date: TODAY, time: "16:30" });
+  }
+  const page = await open();
+  const timeline = page.getByRole("complementary", { name: "Linha do tempo" });
+  const a = (await timeline.getByTitle("16:30 Call com o cliente").boundingBox())!;
+  const b = (await timeline.getByTitle("16:30 Reunião do condomínio").boundingBox())!;
+  expect(a.x + a.width).toBeLessThanOrEqual(b.x);
+
+  await page.setViewportSize({ width: 720, height: 480 });
+  await expect(timeline).toBeHidden();
+});
