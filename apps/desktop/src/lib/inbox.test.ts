@@ -22,6 +22,7 @@ const item = (overrides: Partial<Item> = {}): Item => ({
   createdAt: "2026-12-10T12:00:00.000Z",
   updatedAt: "2026-12-10T12:00:00.000Z",
   completedAt: null,
+  spentSec: 0,
   ...overrides,
 });
 

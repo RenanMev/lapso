@@ -44,7 +44,7 @@ Aperte `P`, marque o que entra hoje e veja se cabe. O Lapso encaixa as tarefas n
 
 ### Modo foco
 
-Aperte `F` em um item para trabalhar só nele, com 25 minutos no relógio. Quando o tempo acaba, o Lapso avisa, mesmo escondido na bandeja.
+Aperte `F` em um item para trabalhar só nele. Escolha de 10 a 45 minutos e, se quiser, anote por onde começar. O Lapso avisa quando o tempo está acabando, mesmo escondido na bandeja, e mostra no fim quanto levou.
 
 <img src="docs/imagens/foco.png" alt="Modo foco: relógio com o tempo restante, o título da tarefa, os botões Pausar, mais 5 minutos e Concluir, e o próximo compromisso no rodapé.">
 

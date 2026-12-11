@@ -76,6 +76,9 @@ export const startDay = (placed: DayPlan["placed"]) =>
 export const decide = ({ date, time }: Pick<Item, "date" | "time">) => (i: Item) =>
   mutate("Decidido", [i], () => ({ date, time, inInbox: false, userEdited: true }));
 
+export const setDuration = (durationMin: number) => (i: Item) =>
+  mutate("Duração guardada", [i], () => ({ durationMin }));
+
 export const discard = (i: Item) => mutate("Descartado", [i], () => ({ status: "discarded" }));
 
 export const rename = (i: Item, title: string) =>

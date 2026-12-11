@@ -46,6 +46,7 @@ interface Row {
   created_at: string;
   updated_at: string;
   completed_at: string | null;
+  spent_sec: number;
 }
 
 const toItem = (r: Row): Item => ({
@@ -66,6 +67,7 @@ const toItem = (r: Row): Item => ({
   createdAt: r.created_at,
   updatedAt: r.updated_at,
   completedAt: r.completed_at,
+  spentSec: r.spent_sec,
 });
 
 /**
@@ -109,6 +111,7 @@ function newItem(captureId: string, raw: string, p: ParsedItem, aiStatus: AiStat
     createdAt,
     updatedAt: createdAt,
     completedAt: null,
+    spentSec: 0,
   };
 }
 
@@ -157,6 +160,11 @@ export async function writeItem(item: Item): Promise<boolean> {
     ],
   );
   return result.rowsAffected > 0;
+}
+
+/** Soma tempo de foco. Fica fora do desfazer: o tempo passou de qualquer jeito. */
+export async function addSpent(id: string, sec: number): Promise<void> {
+  await (await db()).execute(`UPDATE items SET spent_sec = spent_sec + $2 WHERE id = $1`, [id, sec]);
 }
 
 // ---------------------------------------------------------------------------
