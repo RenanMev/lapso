@@ -180,7 +180,8 @@ describe("aviso pedido na frase", () => {
   });
 
   it("sem outra hora, \"me lembra daqui a 10 min\" é a hora do próprio lembrete", () => {
-    expect(one("me lembra daqui a 10 min de tirar o bolo")).toMatchObject({ time: "14:40", leadMin: null });
+    expect(one("me lembra daqui a 10 min de tirar o bolo")).toMatchObject({ title: "Tirar o bolo", time: "14:40", leadMin: null });
+    expect(one("lembrar amanhã de pagar a conta")).toMatchObject({ type: "reminder", title: "Pagar a conta" });
     expect(one("chamar o João daqui a 10 min")).toMatchObject({ title: "Chamar o João", time: "14:40", leadMin: null });
   });
 
