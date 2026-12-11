@@ -36,6 +36,12 @@ O que está acontecendo agora, o que vem depois e o que não tem hora marcada.
 
 <img src="docs/imagens/hoje.png" alt="Tela Hoje: a tarefa de agora com barra de progresso, os compromissos de mais tarde e as tarefas sem horário.">
 
+### Planejar o dia
+
+Aperte `P`, marque o que entra hoje e veja se cabe. O Lapso encaixa as tarefas nos seus horários livres e avisa quando algo não cabe.
+
+<img src="docs/imagens/planejar.png" alt="Tela Planejar o dia: à esquerda, quatro tarefas marcadas, uma delas com o aviso Não cabe hoje; à direita, os horários do dia com as outras três encaixadas.">
+
 ### Inbox, Próximos, paleta e Ajustes
 
 <table>
@@ -98,6 +104,7 @@ Os modelos marcados como **Recomendado** bastam: são pequenos, rápidos e barat
 | Paleta de comandos e busca | `Ctrl+K` |
 | Ajustes | `Ctrl+,` |
 | Ir para Hoje, Inbox, Próximos ou Notas | `G H`, `G I`, `G P` ou `G N` |
+| Planejar o dia | `P` |
 | Descer ou subir | `J` ou `K` |
 | Concluir | `X` |
 | Adiar para amanhã | `D` |
@@ -142,7 +149,7 @@ packages/core   Parser em português, regras e conversa com a IA
 
 ## O que vem por aí
 
-- **Primeiro:** [Planejar o dia](https://github.com/RenanMev/lapso/issues/17) e [modo foco](https://github.com/RenanMev/lapso/issues/16)
+- **Primeiro:** [modo foco](https://github.com/RenanMev/lapso/issues/16)
 - **Depois:** [linha do tempo](https://github.com/RenanMev/lapso/issues/18), [Inbox mais rápido](https://github.com/RenanMev/lapso/issues/19), [dias cheios em Próximos](https://github.com/RenanMev/lapso/issues/20) e [painel na bandeja](https://github.com/RenanMev/lapso/issues/21)
 - **Ainda em decisão:** [voz](https://github.com/RenanMev/lapso/issues/22), [Google Agenda, Outlook e Notion](https://github.com/RenanMev/lapso/issues/23) e [iPhone](https://github.com/RenanMev/lapso/issues/24)
 

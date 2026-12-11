@@ -568,6 +568,10 @@ body.capture-body {
   font-size: 13px;
 }
 
+.mh .ghost {
+  margin-left: auto;
+}
+
 .ghost {
   font-size: 12px;
   color: var(--muted);
@@ -654,7 +658,7 @@ body.capture-body {
   font-size: 12px;
 }
 
-.r .late {
+.late {
   color: var(--rm);
 }
 
@@ -792,6 +796,158 @@ body.capture-body {
 .empty-action {
   display: flex;
   margin: 12px auto 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Planejar o dia                                                     */
+
+.plan {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 24px 36px;
+  padding: 14px 40px 32px;
+}
+
+.plan section {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.plan h2 {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.plan p {
+  margin: 4px 0 14px;
+  font-size: 13px;
+  color: var(--dim);
+}
+
+.plan .mono {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.plan .ti {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.plan-task {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.plan-task:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.plan-task[aria-pressed="true"] {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.plan-task small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.plan-check {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1.5px #77777f inset;
+}
+
+.plan-check svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+  visibility: hidden;
+}
+
+[aria-pressed="true"] .plan-check {
+  color: #0b0b0d;
+  background: var(--text);
+  box-shadow: none;
+}
+
+[aria-pressed="true"] .plan-check svg {
+  visibility: visible;
+}
+
+.plan-fit {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  font-size: 13px;
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: 0 0 0 1px var(--line) inset;
+}
+
+.plan-bar {
+  width: 100%;
+  height: 4px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.plan-bar i {
+  display: block;
+  height: 100%;
+  background: var(--text);
+  transition: width 0.25s;
+}
+
+.plan-fit.over .plan-bar i {
+  background: var(--rm);
+}
+
+.plan-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.plan-row.added {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.plan-row + .plan-row {
+  margin-top: 4px;
+}
+
+.plan .btn {
+  margin-top: 20px;
+  padding: 10px 18px;
 }
 
 /* ------------------------------------------------------------------ */
