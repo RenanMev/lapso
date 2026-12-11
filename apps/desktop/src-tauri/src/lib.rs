@@ -2,6 +2,7 @@
 //! Todo o resto (interface, parser, fila da IA) fica no TypeScript.
 
 mod ai;
+mod audio;
 mod capture_db;
 
 use std::path::PathBuf;
@@ -237,8 +238,9 @@ pub fn run() {
             set_shortcut,
             apply_ai_result,
             ai::ai_request,
-            ai::has_ai_key,
-            ai::set_ai_key
+            ai::ai_key_hint,
+            ai::set_ai_key,
+            audio::test_transcription
         ])
         .on_window_event(|window, event| match event {
             // Fechar só esconde: o app continua na bandeja e o atalho segue ativo.

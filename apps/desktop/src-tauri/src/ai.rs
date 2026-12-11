@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use reqwest::{redirect::Policy, Client, Url};
+use reqwest::{redirect::Policy, Client, RequestBuilder, Url};
 use serde::{Deserialize, Serialize};
 
 const SERVICE: &str = "app.lapso.desktop.ai";
@@ -18,11 +18,11 @@ pub struct AiRequest {
 
 #[derive(Serialize)]
 pub struct AiResponse {
-    status: u16,
-    body: String,
+    pub status: u16,
+    pub body: String,
 }
 
-fn origin_of(url: &str) -> Result<String, String> {
+pub fn origin_of(url: &str) -> Result<String, String> {
     let url = Url::parse(url).map_err(|_| "endereço inválido".to_string())?;
     match url.scheme() {
         "http" | "https" if url.has_host() => Ok(url.origin().ascii_serialization()),
@@ -49,9 +49,14 @@ async fn load_key(url: &str) -> Result<Option<String>, String> {
     with_entry(url, |e| e.get_password()).await
 }
 
+fn mask(key: &str) -> String {
+    let visible = (key.chars().count() / 4).min(6);
+    key.chars().take(visible).chain("*".repeat(16).chars()).collect()
+}
+
 #[tauri::command]
-pub async fn has_ai_key(url: String) -> Result<bool, String> {
-    Ok(load_key(&url).await?.is_some())
+pub async fn ai_key_hint(url: String) -> Result<Option<String>, String> {
+    Ok(load_key(&url).await?.as_deref().map(mask))
 }
 
 #[tauri::command]
@@ -64,34 +69,26 @@ pub async fn set_ai_key(url: String, key: String) -> Result<(), String> {
     Ok(())
 }
 
-fn client() -> &'static Client {
+pub fn client() -> &'static Client {
     static CLIENT: OnceLock<Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
         Client::builder().redirect(Policy::none()).timeout(Duration::from_secs(20)).build().expect("cliente HTTP")
     })
 }
 
-#[tauri::command]
-pub async fn ai_request(req: AiRequest) -> Result<AiResponse, String> {
-    origin_of(&req.url)?;
-    let key = match req.key.filter(|k| !k.is_empty()) {
+pub async fn send(r: RequestBuilder, url: &str, key: Option<String>, auth: &str) -> Result<AiResponse, String> {
+    let key = match key.filter(|k| !k.is_empty()) {
         Some(k) => Some(k),
-        None => load_key(&req.url).await.unwrap_or_else(|e| {
+        None => load_key(url).await.unwrap_or_else(|e| {
             eprintln!("cofre de chaves indisponível: {e}");
             None
         }),
     };
-
-    let mut r = match req.body {
-        Some(body) => client().post(&req.url).body(body),
-        None => client().get(&req.url),
+    let r = match key {
+        Some(key) if auth == "x-api-key" => r.header("x-api-key", key),
+        Some(key) => r.bearer_auth(key),
+        None => r,
     };
-    for (name, value) in &req.headers {
-        r = r.header(name, value);
-    }
-    if let Some(key) = key {
-        r = if req.auth == "x-api-key" { r.header("x-api-key", key) } else { r.bearer_auth(key) };
-    }
 
     let res = r.send().await.map_err(|e| e.without_url().to_string())?;
     let status = res.status().as_u16();
@@ -99,9 +96,22 @@ pub async fn ai_request(req: AiRequest) -> Result<AiResponse, String> {
     Ok(AiResponse { status, body })
 }
 
+#[tauri::command]
+pub async fn ai_request(req: AiRequest) -> Result<AiResponse, String> {
+    origin_of(&req.url)?;
+    let mut r = match req.body {
+        Some(body) => client().post(&req.url).body(body),
+        None => client().get(&req.url),
+    };
+    for (name, value) in &req.headers {
+        r = r.header(name, value);
+    }
+    send(r, &req.url, req.key, &req.auth).await
+}
+
 #[cfg(test)]
 mod tests {
-    use super::origin_of;
+    use super::{mask, origin_of};
 
     #[test]
     fn chave_vale_para_o_endereco_e_nao_para_o_caminho() {
@@ -110,6 +120,14 @@ mod tests {
         assert_ne!(a, origin_of("https://api.openai.com.exemplo.net/v1").unwrap());
         assert_ne!(a, origin_of("http://api.openai.com/v1").unwrap());
         assert_ne!(origin_of("http://localhost:1234").unwrap(), origin_of("http://localhost:11434").unwrap());
+    }
+
+    #[test]
+    fn mostra_so_o_comeco_da_chave() {
+        assert_eq!(mask("sk-proj-abcdefghijklmnopqrstuvwxyz"), "sk-pro****************");
+        assert_eq!(mask("12345678"), "12****************");
+        assert_eq!(mask("abc"), "****************");
+        assert_eq!(mask("çãéíõúâê"), "çã****************");
     }
 
     #[test]
