@@ -56,10 +56,23 @@ export function lateText(i: Item, now: Date): string | null {
   if (!isOverdue(i, now)) return null;
   const today = toISODate(now);
   if (i.date === today) return `era às ${i.time}`;
-  const days = daysBetween(i.date!, today);
-  const weekday = formatDayLong(i.date!).split(",")[0]!.toLowerCase();
-  return `ficou de ${days > 1 && days < 7 ? weekday : formatDay(i.date!, today)}`;
+  return `ficou de ${dayName(i.date!, today)}`;
 }
+
+/** "amanhã", "terça" ou, fora da semana, "20/12". */
+export function dayName(date: string, today: string): string {
+  const days = Math.abs(daysBetween(today, date));
+  return days > 1 && days < 7 ? formatDayLong(date).split(",")[0]!.toLowerCase() : formatDay(date, today);
+}
+
+/** "quinta, 10 dez", com o ano quando não é o atual. */
+export function dayText(date: string, today: string): string {
+  const year = date.slice(0, 4);
+  return formatDayLong(date).toLowerCase().replace(" de ", " ") + (year !== today.slice(0, 4) ? ` ${year}` : "");
+}
+
+/** Os sete dias de Próximos. */
+export const nextDays = (now: Date) => Array.from({ length: 7 }, (_, i) => toISODate(addDays(now, i + 1)));
 
 /** "Amanhã · sex 11" ou "sáb 12". */
 export function dayHeading(date: string, today: string): string {
@@ -107,7 +120,7 @@ function today(items: Item[], now: Date): ViewModel {
 
 function upcoming(items: Item[], now: Date, revealedId?: string): ViewModel {
   const scheduled = items.filter((i) => isOpen(i) && !i.inInbox && i.type !== "note");
-  const days = Array.from({ length: 7 }, (_, index) => toISODate(addDays(now, index + 1)));
+  const days = nextDays(now);
   const revealedDate = scheduled.find((i) => i.id === revealedId)?.date;
   const weekEnd = toISODate(addDays(now, 7));
   const revealedDay = revealedDate && revealedDate > weekEnd ? revealedDate : null;

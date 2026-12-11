@@ -1,6 +1,6 @@
 import { useId, useRef } from "react";
-import { addDays, fromISODate, toISODate } from "@lapso/core";
-import { dayHeading } from "../lib/views";
+import { fromISODate } from "@lapso/core";
+import { dayHeading, nextDays } from "../lib/views";
 
 const GAP = 6;
 
@@ -32,7 +32,7 @@ export function OtherDay({ today, onPick }: { today: string; onPick: (date: stri
         onToggle={(e) => e.newState === "open" && place()}
         onKeyDown={(e) => e.stopPropagation()}
       >
-        {Array.from({ length: 7 }, (_, i) => toISODate(addDays(fromISODate(today), i + 1))).map((date) => (
+        {nextDays(fromISODate(today)).map((date) => (
           <button
             key={date}
             onClick={() => {

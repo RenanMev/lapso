@@ -2,14 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { tinykeys } from "tinykeys";
-import { formatDayLong, toISODate, type Area, type Item } from "@lapso/core";
+import { toISODate, type Area, type Item } from "@lapso/core";
 import * as actions from "../lib/actions";
 import { processQueue } from "../lib/ai";
 import { syncVoiceShortcut } from "../lib/audio";
 import { loadItems, onChanged } from "../lib/db";
 import { suggestions, timeOn, type Suggestion } from "../lib/inbox";
 import { agenda, type DayPlan } from "../lib/plan";
-import { bounds, buildView, dayHeading, inboxCount, navigable, pickTarget, type View } from "../lib/views";
+import { bounds, buildView, dayText, inboxCount, navigable, pickTarget, type View } from "../lib/views";
+import { relief } from "../lib/week";
 import { FocusMode } from "./FocusMode";
 import { Icon } from "./Icon";
 import { ItemRow } from "./ItemRow";
@@ -20,12 +21,10 @@ import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
 import { Timeline } from "./Timeline";
 import { TitleBar } from "./TitleBar";
+import { Week, WeekTip } from "./Week";
 
 const TITLES: Record<View, string> = { today: "Hoje", inbox: "Inbox", upcoming: "Próximos", notes: "Notas" };
 const AI_POLL_MS = 30_000;
-
-/** "quinta, 10 dez". */
-const dayText = (date: string) => formatDayLong(date).toLowerCase().replace(" de ", " ");
 
 function useNow(intervalMs = 15_000): Date {
   const [now, setNow] = useState(() => new Date());
@@ -58,6 +57,7 @@ export function App() {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(["done"]));
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [ignoredDays, setIgnoredDays] = useState<ReadonlySet<string>>(new Set());
   /** `undo`: a ação entrou no histórico, então o Ctrl+Z tem o que desfazer. */
   const [toast, setToast] = useState<{ msg: string; undo: boolean } | null>(null);
   const [shortcut, setShortcut] = useState<ShortcutStatus | null>(null);
@@ -96,6 +96,11 @@ export function App() {
   const choices = useMemo(
     () => (view === "inbox" && selected ? suggestions(selected, items, now) : []),
     [view, selected, items, now],
+  );
+
+  const tip = useMemo(
+    () => (view === "upcoming" ? relief(items, now, ignoredDays) : null),
+    [view, items, now, ignoredDays],
   );
 
   const inbox = useMemo(() => inboxCount(area ? items.filter((i) => i.area === area) : items), [items, area]);
@@ -212,7 +217,7 @@ export function App() {
       f: guard(() => selected?.status === "open" && setFocused(selected)),
       // Enter no CTA do vazio, no cabeçalho e em Planejar é do botão; nos demais focos (ex.: barra lateral) age no item.
       Enter: (e) => {
-        if (e.target instanceof HTMLElement && e.target.closest(".empty-action, .mh, .plan, .acts, .decide, .timeline")) return;
+        if (e.target instanceof HTMLElement && e.target.closest(".empty-action, .mh, .plan, .acts, .decide, .timeline, .week-tip")) return;
         guard(() => (view === "inbox" ? choose(0) : selected && setEditingId(selected.id)))(e);
       },
       "1": guard(() => choose(0)),
@@ -287,7 +292,7 @@ export function App() {
         : undefined,
   });
 
-  const subtitle = { today: dayText(today), inbox: "incertos ou sem data", upcoming: "7 dias", notes: "ideias e anotações" }[view];
+  const subtitle = { today: dayText(today, today), inbox: "incertos ou sem data", upcoming: "7 dias", notes: "ideias e anotações" }[view];
   const openPalette = () => {
     setSettingsOpen(false);
     setPaletteOpen(true);
@@ -372,83 +377,93 @@ export function App() {
                 )}
               </header>
               <div className="day">
-                {/* Vazio não é lista: sem listbox, o CTA não fica dentro de um papel que só aceita opções. */}
-                <div className="list" role={empty ? undefined : "listbox"} aria-label={empty ? undefined : TITLES[view]}>
-                  {model.focus && (
-                    <section>
-                      <div className="gl">{model.focus.kind === "current" ? "Agora" : "Próximo"}</div>
-                      <ItemRow {...rowProps(model.focus.item)} focus={model.focus} />
-                    </section>
-                  )}
-                  {model.sections.map((s) => {
-                    if (!s.items.length) return null;
-                    const isCollapsed = s.collapsible && collapsed.has(s.id);
-                    const year = s.id.slice(0, 4);
-                    const title = view === "upcoming"
-                      ? s.revealed
-                        ? dayText(s.id) + (year !== today.slice(0, 4) ? ` ${year}` : "")
-                        : dayHeading(s.id, today)
-                      : s.title;
-                    return (
-                      <section key={s.id}>
-                        {title &&
-                          (s.collapsible ? (
-                            <button
-                              className="gl click"
-                              onClick={() =>
-                                setCollapsed((c) => {
-                                  const n = new Set(c);
-                                  n.has(s.id) ? n.delete(s.id) : n.add(s.id);
-                                  return n;
-                                })
-                              }
-                              aria-expanded={!isCollapsed}
-                            >
-                              {isCollapsed ? "▸" : "▾"} {s.items.length} {s.items.length === 1 ? "concluída" : "concluídas"}
-                            </button>
-                          ) : (
-                            <div className="gl">
-                              {title}
-                              {s.revealed && <span className="search-reveal">Aberto pela busca · além de 7 dias</span>}
-                            </div>
-                          ))}
-                        {!isCollapsed &&
-                          s.items.map((item) => (
-                            <ItemRow
-                              key={item.id}
-                              {...rowProps(item)}
-                              behind={
-                                s.id === "behind"
-                                  ? {
-                                      onToday: () => act(actions.bringToToday, item),
-                                      onDay: (date) => act(actions.deferTo(date), item),
-                                      onDrop: () => act(actions.discard, item),
-                                    }
-                                  : undefined
-                              }
-                            />
-                          ))}
+                {view === "upcoming" && !empty ? (
+                  <Week
+                    sections={model.sections}
+                    items={items}
+                    now={now}
+                    today={today}
+                    renderItem={(item) => <ItemRow key={item.id} {...rowProps(item)} />}
+                  />
+                ) : (
+                  /* Vazio não é lista: sem listbox, o CTA não fica dentro de um papel que só aceita opções. */
+                  <div className="list" role={empty ? undefined : "listbox"} aria-label={empty ? undefined : TITLES[view]}>
+                    {model.focus && (
+                      <section>
+                        <div className="gl">{model.focus.kind === "current" ? "Agora" : "Próximo"}</div>
+                        <ItemRow {...rowProps(model.focus.item)} focus={model.focus} />
                       </section>
-                    );
-                  })}
-                  {empty && (
-                    <div className="empty">
-                      {view === "today" ? (
-                        <>
-                          Nada pra hoje.
-                          <button className="ghost empty-action" onClick={capture}>
-                            Capturar
-                            <span className="k">N N</span>
-                          </button>
-                        </>
-                      ) : (
-                        EMPTY[view]
-                      )}
-                    </div>
-                  )}
-                </div>
+                    )}
+                    {model.sections.map((s) => {
+                      if (!s.items.length) return null;
+                      const isCollapsed = s.collapsible && collapsed.has(s.id);
+                      return (
+                        <section key={s.id}>
+                          {s.title &&
+                            (s.collapsible ? (
+                              <button
+                                className="gl click"
+                                onClick={() =>
+                                  setCollapsed((c) => {
+                                    const n = new Set(c);
+                                    n.has(s.id) ? n.delete(s.id) : n.add(s.id);
+                                    return n;
+                                  })
+                                }
+                                aria-expanded={!isCollapsed}
+                              >
+                                {isCollapsed ? "▸" : "▾"} {s.items.length} {s.items.length === 1 ? "concluída" : "concluídas"}
+                              </button>
+                            ) : (
+                              <div className="gl">{s.title}</div>
+                            ))}
+                          {!isCollapsed &&
+                            s.items.map((item) => (
+                              <ItemRow
+                                key={item.id}
+                                {...rowProps(item)}
+                                behind={
+                                  s.id === "behind"
+                                    ? {
+                                        onToday: () => act(actions.bringToToday, item),
+                                        onDay: (date) => act(actions.deferTo(date), item),
+                                        onDrop: () => act(actions.discard, item),
+                                      }
+                                    : undefined
+                                }
+                              />
+                            ))}
+                        </section>
+                      );
+                    })}
+                    {empty && (
+                      <div className="empty">
+                        {view === "today" ? (
+                          <>
+                            Nada pra hoje.
+                            <button className="ghost empty-action" onClick={capture}>
+                              Capturar
+                              <span className="k">N N</span>
+                            </button>
+                          </>
+                        ) : (
+                          EMPTY[view]
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
                 {view === "today" && <Timeline items={items} now={now} onPlan={openPlan} />}
               </div>
+              {tip && (
+                <WeekTip
+                  relief={tip}
+                  items={items}
+                  today={today}
+                  onMove={() => act(actions.deferTo(tip.to), tip.item)}
+                  onIgnore={() => setIgnoredDays((days) => new Set(days).add(tip.from))}
+                />
+              )}
             </>
           )}
           {paletteOpen && (

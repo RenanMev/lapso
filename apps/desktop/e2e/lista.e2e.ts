@@ -117,3 +117,33 @@ test("a linha do tempo não cobre itens e some na janela estreita", async ({ ope
   await page.setViewportSize({ width: 720, height: 480 });
   await expect(timeline).toBeHidden();
 });
+
+test("Próximos mostra o dia cheio e sugere passar uma tarefa adiante", async ({ open, lapso }) => {
+  lapso.add({ title: "Evento longo", type: "event", date: "2026-12-11", time: "08:00", duration_min: 480 });
+  lapso.add({ title: "Organizar as fotos", date: "2026-12-11" });
+  lapso.add({ title: "Viagem em janeiro", type: "event", date: "2027-01-20", time: "10:00" });
+  const date = () => lapso.query("SELECT date FROM items WHERE title = 'Organizar as fotos'")[0]!.date;
+  const page = await open();
+  await page.keyboard.press("g");
+  await page.keyboard.press("p");
+
+  const friday = page.getByRole("group", { name: "sexta, 11 dez" });
+  await expect(friday).toContainText("8h30");
+  await page.getByRole("button", { name: "Passar pra sábado" }).click();
+  await expect.poll(date).toBe("2026-12-12");
+  await expect(page.getByRole("group", { name: "sábado, 12 dez" })).toContainText("Organizar as fotos");
+  await expect(page.getByRole("button", { name: "Deixar assim" })).toBeHidden();
+
+  await page.keyboard.press("Control+z");
+  await expect.poll(date).toBe("2026-12-11");
+  await page.getByRole("button", { name: "Deixar assim" }).click();
+  await expect(page.getByRole("button", { name: "Deixar assim" })).toBeHidden();
+  expect(date()).toBe("2026-12-11");
+
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("Viagem em janeiro");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("group", { name: "quarta, 20 jan 2027" })).toContainText("Aberto pela busca");
+  await expect(page.getByRole("option", { selected: true })).toContainText("Viagem em janeiro");
+  await expect(page.getByRole("option", { selected: true })).toBeInViewport();
+});
