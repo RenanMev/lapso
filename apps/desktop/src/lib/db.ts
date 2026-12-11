@@ -10,6 +10,7 @@ import {
   type ItemType,
   type ParsedItem,
 } from "@lapso/core";
+import type { DoneTask } from "./plan";
 
 let dbPromise: Promise<Database> | null = null;
 /** Todas as janelas abrem o mesmo arquivo; as migrações rodam no Rust. */
@@ -165,6 +166,15 @@ export async function writeItem(item: Item): Promise<boolean> {
 /** Soma tempo de foco. Fica fora do desfazer: o tempo passou de qualquer jeito. */
 export async function addSpent(id: string, sec: number): Promise<void> {
   await (await db()).execute(`UPDATE items SET spent_sec = spent_sec + $2 WHERE id = $1`, [id, sec]);
+}
+
+/** Tarefas já feitas com tempo de foco, da mais recente para a mais antiga. */
+export async function loadDoneTasks(): Promise<DoneTask[]> {
+  return (await db()).select<DoneTask[]>(
+    `SELECT title, duration_min AS durationMin, spent_sec AS spentSec FROM items
+     WHERE status = 'done' AND type <> 'event' AND spent_sec >= 60
+     ORDER BY completed_at DESC LIMIT 500`,
+  );
 }
 
 // ---------------------------------------------------------------------------

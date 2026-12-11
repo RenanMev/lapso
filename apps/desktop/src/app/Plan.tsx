@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatDuration, type Item } from "@lapso/core";
-import { agenda, planDay, plannable, type DayPlan } from "../lib/plan";
-import { durationOf, lateText } from "../lib/views";
+import { loadDoneTasks } from "../lib/db";
+import { agenda, minutesOf, planDay, plannable, suggest, usualDurations, usualOf, type DayPlan, type Usual } from "../lib/plan";
+import { lateText } from "../lib/views";
 import { Icon } from "./Icon";
 
 interface Props {
@@ -11,9 +12,10 @@ interface Props {
   onClose: () => void;
 }
 
-const origin = (item: Item, now: Date) =>
+const origin = (item: Item, now: Date, usual: ReadonlyMap<string, Usual>) =>
   [
     lateText(item, now),
+    usualOf(item, usual)?.measured && "costuma levar",
     item.area && item.area[0]!.toUpperCase() + item.area.slice(1),
   ]
     .filter(Boolean)
@@ -27,8 +29,23 @@ function verdict({ unfit, usedMin, freeMin }: DayPlan): string {
 
 export function Plan({ items, now, onStart, onClose }: Props) {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const [usual, setUsual] = useState<ReadonlyMap<string, Usual> | null>(null);
+
+  // Só ao abrir: depois disso, quem marca é a pessoa.
+  useEffect(() => {
+    loadDoneTasks()
+      .catch(() => [])
+      .then((done) => {
+        const usual = usualDurations(done);
+        setUsual(usual);
+        setChosen(new Set(suggest(items, now, usual).map((i) => i.id)));
+      });
+  }, []);
+
+  if (!usual) return null;
+
   const tasks = plannable(items, now);
-  const plan = planDay(items, tasks.filter((t) => chosen.has(t.id)), now);
+  const plan = planDay(items, tasks.filter((t) => chosen.has(t.id)), now, usual);
   const day = [
     ...agenda(items, now).map((item) => ({ item, time: item.time!, added: false })),
     ...plan.placed.map((p) => ({ ...p, added: true })),
@@ -53,7 +70,7 @@ export function Plan({ items, now, onStart, onClose }: Props) {
       <div className="plan">
         <section>
           <h2>O que entra hoje?</h2>
-          <p>Marque só o que importa. O resto espera sem cobrança.</p>
+          <p>O Lapso já marca até três que cabem. Troque como quiser.</p>
           {tasks.map((t, index) => (
             <button
               key={t.id}
@@ -67,16 +84,16 @@ export function Plan({ items, now, onStart, onClose }: Props) {
               </span>
               <span className="ti">
                 {t.title}
-                <small>{plan.unfit.includes(t) ? <span className="late">Não cabe hoje</span> : origin(t, now)}</small>
+                <small>{plan.unfit.includes(t) ? <span className="late">Não cabe hoje</span> : origin(t, now, usual)}</small>
               </span>
-              <span className="mono">{formatDuration(durationOf(t))}</span>
+              <span className="mono">{formatDuration(minutesOf(t, usual))}</span>
             </button>
           ))}
           {tasks.length === 0 && <div className="empty">Nenhuma tarefa de hoje está sem horário.</div>}
         </section>
         <section>
           <h2>Como fica</h2>
-          <p>O Lapso encaixa nos horários livres, das 8h às 20h.</p>
+          <p>Nos horários livres, das 8h às 20h, com um respiro depois de cada evento.</p>
           <div className={`plan-fit${plan.unfit.length ? " over" : ""}`}>
             <span role="status">{verdict(plan)}</span>
             <span className="mono">
