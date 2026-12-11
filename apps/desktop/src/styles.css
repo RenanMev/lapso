@@ -317,6 +317,10 @@ body.capture-body {
   animation: fade 0.25s ease-out;
 }
 
+.field .check-field.sub {
+  margin-left: 26px;
+}
+
 .cap-talk {
   display: grid;
   gap: 8px;

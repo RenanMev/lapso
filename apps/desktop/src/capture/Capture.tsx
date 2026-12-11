@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import {
   DESTINATION_LABEL,
@@ -306,7 +308,9 @@ export function Capture() {
     try {
       const { reply, changes, ...use } = await ask.current(ais, turns);
       if (generation !== generationRef.current) return;
-      setTalk({ turns, reply, changes: [...(talk?.changes ?? []), ...changes], off: talk?.off ?? [] });
+      const before = talk?.changes ?? [];
+      const optional = changes.flatMap((c, i) => (c.optional ? [before.length + i] : []));
+      setTalk({ turns, reply, changes: [...before, ...changes], off: [...(talk?.off ?? []), ...optional] });
       setText("");
       void logAiUse(use);
     } catch (e) {
@@ -320,8 +324,14 @@ export function Capture() {
   const apply = () => {
     const chosen = talk!.changes.filter((_, i) => !talk!.off.includes(i));
     if (!chosen.length) return close();
-    void emit("agent:apply", { changes: chosen, raw: talk!.turns[0]!.text });
-    setSaved({ title: "Pronto", when: "", detail: "· Ctrl Z desfaz no Lapso", more: 0 });
+    for (const c of chosen) {
+      if (c.message) void writeText(c.message);
+      if (c.url) void openUrl(c.url);
+    }
+    const kept = chosen.filter((c) => c.id || c.create);
+    if (kept.length) void emit("agent:apply", { changes: kept, raw: talk!.turns[0]!.text });
+    const copied = chosen.some((c) => c.message);
+    setSaved({ title: copied ? "Mensagem copiada" : "Pronto", when: "", detail: kept.length ? "· Ctrl Z desfaz no Lapso" : "", more: 0 });
     const generation = generationRef.current;
     confirmationTimer.current = setTimeout(() => generation === generationRef.current && close(), CONFIRM_MS);
   };

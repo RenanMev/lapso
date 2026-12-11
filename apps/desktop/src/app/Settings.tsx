@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { OPTIONAL_TOOLS } from "../lib/agent";
 import { invoke } from "@tauri-apps/api/core";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { processQueue } from "../lib/ai";
@@ -28,6 +29,7 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
   const audio = useRef<AiSettingsHandle>(null);
   const [auto, setAuto] = useState<boolean | null>(null);
   const [chat, setChat] = useState(false);
+  const [toolsOff, setToolsOff] = useState<string[]>([]);
   const [autostart, setAutostart] = useState(false);
   const [shortcut, setShortcut] = useState(status?.accelerator ?? "");
   const [shortcutError, setShortcutError] = useState<string | null>(null);
@@ -40,6 +42,7 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
   useEffect(() => {
     getSetting("ai_auto").then((v) => setAuto(v === "1"));
     getSetting("ai_chat").then((v) => setChat(v === "1"));
+    getSetting("ai_tools_off").then((v) => setToolsOff(v ? v.split(",") : []));
     isEnabled().then(setAutostart).catch(() => setAutostart(false));
     getNoticeSettings().then(setNotices);
     getVoiceSettings().then((v) => {
@@ -69,6 +72,7 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
     if (!(await ai.current?.save()) || !(await audio.current?.save())) return;
     await setSetting("ai_auto", auto ? "1" : "0");
     await setSetting("ai_chat", chat ? "1" : "0");
+    await setSetting("ai_tools_off", toolsOff.join(","));
     await saveNoticeSettings(notices);
     await setSetting("audio_mic", mic);
     try {
@@ -132,6 +136,17 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
           <span className="help" id="chat-help">
             Para pedidos como “joga o resto pra amanhã”. A IA passa a receber os títulos e horários dos seus itens.
           </span>
+          {chat &&
+            OPTIONAL_TOOLS.map((t) => (
+              <label key={t.id} className="check-field sub">
+                <input
+                  type="checkbox"
+                  checked={!toolsOff.includes(t.id)}
+                  onChange={(e) => setToolsOff(e.target.checked ? toolsOff.filter((x) => x !== t.id) : [...toolsOff, t.id])}
+                />
+                {t.label}
+              </label>
+            ))}
         </div>
         <AiUses />
         <hr />

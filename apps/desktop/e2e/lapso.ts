@@ -18,6 +18,7 @@ class Lapso {
     throw "sem rede";
   };
   transcript: Answer = { status: 200, body: JSON.stringify({ text: "" }) };
+  clipboard = "";
   private readonly db = new DatabaseSync(":memory:");
 
   constructor() {
@@ -84,6 +85,13 @@ class Lapso {
         return this.ai(args.req);
       case "transcribe_recording":
         return this.transcript;
+      case "plugin:clipboard-manager|read_text":
+        return this.clipboard;
+      case "plugin:clipboard-manager|write_text":
+        this.clipboard = args.text;
+        return null;
+      case "plugin:opener|open_url":
+        return null;
       case "ai_key_hint":
         return this.keys.has(args.url) ? `${this.keys.get(args.url)!.slice(0, 6)}****` : null;
       case "set_ai_key":
