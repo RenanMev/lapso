@@ -68,6 +68,20 @@ describe("parse", () => {
     expect(one("planejar sprint semana que vem").date).toBe("2026-12-14");
   });
 
+  it.each(["preparar apresentação amanhã", "tenho que ligar pro médico amanhã", "marcar reunião com cliente", "pegar o bolo 17h"])(
+    "verbo no início é tarefa: %s",
+    (text) => expect(one(text).type).toBe("task"),
+  );
+
+  it.each(["reunião amanhã 15h", "call com o cliente quinta 10h", "tenho dentista amanhã 10h", "jantar com a Ana sexta 20h"])(
+    "compromisso sem verbo de tarefa é evento: %s",
+    (text) => expect(one(text).type).toBe("event"),
+  );
+
+  it("separa o compromisso da tarefa com verbo novo", () => {
+    expect(parse("dentista amanhã 10h e pegar o bolo 17h", { now }).map((i) => i.type)).toEqual(["event", "task"]);
+  });
+
   it("intervalo vira hora + duração", () => {
     expect(one("workshop amanhã das 14h às 16h30")).toMatchObject({ time: "14:00", durationMin: 150 });
   });
@@ -79,6 +93,22 @@ describe("parse", () => {
   it("notas", () => {
     expect(one("ideia: app que lembra de beber água")).toMatchObject({ type: "note", title: "App que lembra de beber água" });
     expect(one("nota: a senha do wifi fica na geladeira").type).toBe("note");
+  });
+
+  it("mantém os verbos e a data dentro de uma nota explícita", () => {
+    expect(one("Ideia: planejar e finalizar o roteiro amanhã")).toMatchObject({
+      type: "note",
+      title: "Planejar e finalizar o roteiro",
+      date: "2026-12-09",
+    });
+  });
+
+  it.each([";", "\n", "|"])("separa uma nova tarefa da nota com %j", (separator) => {
+    const items = parse(`Nota: planejar, conferir e finalizar o roteiro${separator} comprar pão`, { now });
+    expect(items.map(({ type, title }) => ({ type, title }))).toEqual([
+      { type: "note", title: "Planejar, conferir e finalizar o roteiro" },
+      { type: "task", title: "Comprar pão" },
+    ]);
   });
 
   it("lembrete com 'me lembra'", () => {
