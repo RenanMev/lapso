@@ -32,6 +32,8 @@ import { Week, WeekTip } from "./Week";
 
 const TITLES: Record<View, string> = { today: "Hoje", inbox: "Inbox", upcoming: "Próximos", notes: "Notas" };
 const AI_POLL_MS = 30_000;
+/** Tempo para ler o aviso e clicar em Desfazer. Com o mouse em cima, ele espera. */
+const TOAST_MS = 6000;
 
 function useNow(intervalMs = 15_000): Date {
   const [now, setNow] = useState(() => new Date());
@@ -117,11 +119,18 @@ export function App() {
 
   const inbox = useMemo(() => inboxCount(area ? items.filter((i) => i.area === area) : items), [items, area]);
 
-  const showToast = useCallback((msg: string, undo = true) => {
-    setToast({ msg, undo });
+  const hideToastLater = useCallback(() => {
     window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 2600);
+    toastTimer.current = window.setTimeout(() => setToast(null), TOAST_MS);
   }, []);
+
+  const showToast = useCallback(
+    (msg: string, undo = true) => {
+      setToast({ msg, undo });
+      hideToastLater();
+    },
+    [hideToastLater],
+  );
 
   /** `delta` infinito vai ao topo ou ao fim da lista. */
   const move = useCallback(
@@ -558,16 +567,23 @@ export function App() {
   const empty = !model.focus && model.sections.every((s) => s.items.length === 0);
 
   const notice = toast && (
-    <div className="pill toast" role="status">
+    <div
+      className="pill toast"
+      role="status"
+      onMouseEnter={() => window.clearTimeout(toastTimer.current)}
+      onMouseLeave={hideToastLater}
+    >
       {toast.undo && (
         <span className="ck">
           <Icon name="check" />
         </span>
       )}
-      <span>
-        {toast.msg}
-        {toast.undo && <span className="m"> · Ctrl Z desfaz</span>}
-      </span>
+      <span>{toast.msg}</span>
+      {toast.undo && (
+        <button className="toast-undo" onClick={() => void doUndo()} title={keysOf("undo")}>
+          Desfazer <span className="k">{keysOf("undo")}</span>
+        </button>
+      )}
     </div>
   );
 

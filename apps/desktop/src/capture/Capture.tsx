@@ -22,6 +22,7 @@ import {
 import { Icon } from "../app/Icon";
 import { conversation, isAsk, type Change } from "../lib/agent";
 import { classifyRemote, explainAi, getTextAis, logAiUse, type AiConfig, type AiUse } from "../lib/ai";
+import { recordCapture, undo } from "../lib/actions";
 import { getSetting, notifyChanged, saveCapture, saveRawToInbox } from "../lib/db";
 import { toAccelerator } from "../lib/shortcut";
 import { Clock } from "./Clock";
@@ -31,8 +32,8 @@ import { useVoice } from "./useVoice";
 /** Igual à largura da janela `capture` no tauri.conf.json: a barra tem 620 e o resto é a sombra. */
 const WIDTH = 668;
 const CONFIRM_MS = 700;
-/** Com horário, dá tempo de conferir se o Lapso entendeu certo. */
-const CONFIRM_TIME_MS = 2200;
+/** Tempo para conferir o que foi salvo e, se preciso, abrir ou desfazer. Com o mouse em cima, a barra espera. */
+const CONFIRM_SAVED_MS = 2600;
 /** Pausa na digitação antes de pedir a prévia da IA. */
 const AI_DEBOUNCE_MS = 550;
 
@@ -73,6 +74,8 @@ interface Saved {
   detail: string;
   /** Quantos itens além do primeiro. */
   more: number;
+  /** O primeiro item salvo: Abrir mostra ele no Lapso, Desfazer descarta a captura. */
+  itemId?: string;
 }
 
 function Keys({ hints }: { hints: Array<[key: string, action: string]> }) {
@@ -246,6 +249,16 @@ export function Capture() {
     reset();
   }, [reset]);
 
+  /** Fecha depois de um tempo, se a barra ainda estiver no mesmo aviso. */
+  const closeLater = useCallback(
+    (ms: number) => {
+      const generation = generationRef.current;
+      window.clearTimeout(confirmationTimer.current);
+      confirmationTimer.current = setTimeout(() => generation === generationRef.current && close(), ms);
+    },
+    [close],
+  );
+
   const onVoice = useRef(() => {});
   onVoice.current = () => {
     if (saved !== null) reset();
@@ -271,6 +284,7 @@ export function Capture() {
         if (useAi && preview.length > 0) {
           const items = await saveCapture(trimmed, preview, aiFresh ? "done" : askAi ? "pending" : "skipped");
           if (!items.length) throw new Error("Nenhum item foi salvo");
+          recordCapture(items[0]!.captureId, items.length === 1 ? "Capturado" : `Capturados ${items.length} itens`).catch((e) => console.warn("Falha ao guardar o histórico", e));
           if (aiFresh) void logAiUse(ai.use);
           else if (ais.length && !askAi) void logAiUse({ text: trimmed, model: "", failed: [] });
           const first = preview[0]!;
@@ -279,9 +293,12 @@ export function Capture() {
             when: when(first, today),
             detail: `→ ${destinationText(first, today)}`,
             more: items.length - 1,
+            itemId: items[0]!.id,
           };
         } else {
-          await saveRawToInbox(trimmed);
+          const item = await saveRawToInbox(trimmed);
+          recordCapture(item.captureId, "Capturado").catch((e) => console.warn("Falha ao guardar o histórico", e));
+          confirmation.itemId = item.id;
         }
       } catch {
         if (generation !== generationRef.current) return;
@@ -294,12 +311,45 @@ export function Capture() {
       void notifyChanged().catch((error) => console.warn("Falha ao avisar a janela principal", error));
       if (generation !== generationRef.current) return;
       setSaved(confirmation);
-      confirmationTimer.current = setTimeout(() => {
-        if (generation === generationRef.current) close();
-      }, useAi && preview[0]?.time ? CONFIRM_TIME_MS : CONFIRM_MS);
+      closeLater(CONFIRM_SAVED_MS);
     },
-    [trimmed, preview, today, ai, ais, aiFresh, askAi, close],
+    [trimmed, preview, today, ai, ais, aiFresh, askAi, closeLater],
   );
+
+  /** Desfaz a captura que acabou de ser salva, pela barra ou com Ctrl+Z. */
+  const undoSaved = useCallback(async () => {
+    window.clearTimeout(confirmationTimer.current);
+    try {
+      const label = await undo();
+      void notifyChanged().catch((error) => console.warn("Falha ao avisar a janela principal", error));
+      setSaved({ title: label ? "Desfeito" : "Nada pra desfazer", when: "", detail: "", more: 0 });
+    } catch {
+      setSaved({ title: "Não foi possível desfazer", when: "", detail: "", more: 0 });
+    }
+    closeLater(CONFIRM_MS);
+  }, [closeLater]);
+
+  const openSaved = useCallback(
+    (id: string) => {
+      void emit("notice", { action: "open", item: id });
+      void invoke("show_main");
+      close();
+    },
+    [close],
+  );
+
+  // Logo depois de salvar, o Ctrl+Z da barra desfaz a captura.
+  useEffect(() => {
+    if (!saved?.itemId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        void undoSaved();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [saved, undoSaved]);
 
   const send = async () => {
     const generation = generationRef.current;
@@ -361,7 +411,12 @@ export function Capture() {
     <div className="capture">
       <div ref={panelRef}>
         {saved !== null ? (
-          <div className="pill" role="status">
+          <div
+            className="pill"
+            role="status"
+            onMouseEnter={() => window.clearTimeout(confirmationTimer.current)}
+            onMouseLeave={() => closeLater(CONFIRM_MS)}
+          >
             <span className="ck">
               <Icon name="check" />
             </span>
@@ -369,6 +424,16 @@ export function Capture() {
             {saved.when && <b>{saved.when}</b>}
             <span className="m">{saved.detail}</span>
             {saved.more > 0 && <span className="m">+{saved.more}</span>}
+            {saved.itemId && (
+              <>
+                <button className="toast-undo" onClick={() => openSaved(saved.itemId!)}>
+                  Abrir
+                </button>
+                <button className="toast-undo" onClick={() => void undoSaved()}>
+                  Desfazer <span className="k">Ctrl Z</span>
+                </button>
+              </>
+            )}
           </div>
         ) : (
           <div className="cap" onKeyDown={onKeyDown}>
