@@ -92,6 +92,16 @@ export async function loadItems(): Promise<Item[]> {
   return rows.map(toItem);
 }
 
+/** Os itens com esses ids, em qualquer estado (para refazer o que foi desfeito). */
+export async function loadByIds(ids: string[]): Promise<Item[]> {
+  if (!ids.length) return [];
+  const rows = await (await db()).select<Row[]>(
+    `SELECT * FROM items WHERE id IN (${ids.map((_, i) => `$${i + 1}`).join(", ")})`,
+    ids,
+  );
+  return rows.map(toItem);
+}
+
 const INSERT_ITEMS = `INSERT INTO items
   (id, capture_id, raw, type, title, date, time, duration_min, area, confidence,
    status, in_inbox, ai_status, ai_attempts, user_edited, created_at, updated_at, completed_at, moment, lead_min)`;

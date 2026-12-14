@@ -1,13 +1,16 @@
+import { keysOf } from "./shortcuts";
 import { addDays, at, daysBetween, formatDay, formatDayLong, formatDuration, fromISODate, toISODate, type Area, type Item } from "@lapso/core";
 
 export type View = "today" | "inbox" | "upcoming" | "notes";
 
-export const VIEWS: Array<{ id: View; label: string; keys: string }> = [
-  { id: "today", label: "Hoje", keys: "G H" },
-  { id: "inbox", label: "Inbox", keys: "G I" },
-  { id: "upcoming", label: "Próximos", keys: "G P" },
-  { id: "notes", label: "Notas", keys: "G N" },
-];
+export const VIEWS: Array<{ id: View; label: string; keys: string }> = (
+  [
+    ["today", "Hoje"],
+    ["inbox", "Inbox"],
+    ["upcoming", "Próximos"],
+    ["notes", "Notas"],
+  ] as const
+).map(([id, label]) => ({ id, label, keys: keysOf(`go-${id}`) }));
 
 export interface Section {
   id: string;

@@ -1,13 +1,19 @@
 import { useSyncExternalStore } from "react";
 import { aiState } from "../lib/ai";
+import { keysOf } from "../lib/shortcuts";
+import type { View } from "../lib/views";
 
 interface Props {
   shortcut: string;
+  view: View;
   onCapture: () => void;
   onPalette: () => void;
+  onShortcuts: () => void;
 }
 
-export function StatusBar({ shortcut, onCapture, onPalette }: Props) {
+const first = (id: string) => keysOf(id).split(" · ")[0];
+
+export function StatusBar({ shortcut, view, onCapture, onPalette, onShortcuts }: Props) {
   const s = useSyncExternalStore(aiState.subscribe, aiState.get);
   const text =
     s.kind === "off"
@@ -19,15 +25,34 @@ export function StatusBar({ shortcut, onCapture, onPalette }: Props) {
           : "tudo processado";
   return (
     <footer className="status">
-      <button onClick={onCapture} title={`De qualquer app: ${shortcut}`}>
-        <span className="k">N N</span> capturar
+      {view === "inbox" ? (
+        <>
+          <span>
+            <span className="k">{keysOf("choose").replace(" a ", "-")}</span> escolher
+          </span>
+          <span>
+            <span className="k">{keysOf("enter")}</span> aceitar
+          </span>
+          <span>
+            <span className="k">{keysOf("drop")}</span> descartar
+          </span>
+        </>
+      ) : (
+        <>
+          <button onClick={onCapture} title={`De qualquer app: ${shortcut}`}>
+            <span className="k">{first("capture")}</span> capturar
+          </button>
+          <button onClick={onPalette}>
+            <span className="k">{first("palette")}</span> comandos
+          </button>
+          <span>
+            <span className="k">J K</span> navegar
+          </span>
+        </>
+      )}
+      <button onClick={onShortcuts}>
+        <span className="k">?</span> atalhos
       </button>
-      <button onClick={onPalette}>
-        <span className="k">Ctrl K</span> comandos
-      </button>
-      <span>
-        <span className="k">J K</span> navegar
-      </span>
       <span className="r2">{text}</span>
     </footer>
   );

@@ -1,6 +1,6 @@
 /** Ações sobre itens. Toda ação guarda o estado anterior para o Ctrl+Z. */
 import { TYPE_LABEL, addDays, formatDuration, toHHMM, toISODate, type Area, type Item, type ItemType } from "@lapso/core";
-import { saveCapture, writeItem } from "./db";
+import { loadByIds, saveCapture, writeItem } from "./db";
 import type { Change } from "./agent";
 import type { DayPlan } from "./plan";
 import { durationOf } from "./views";
@@ -11,7 +11,15 @@ interface Snapshot {
 }
 
 const undoStack: Snapshot[] = [];
+/** O que foi desfeito, para o Ctrl+Shift+Z. Uma ação nova esvazia. */
+const redoStack: Snapshot[] = [];
 const MAX_UNDO = 50;
+
+function record(snap: Snapshot) {
+  undoStack.push(snap);
+  if (undoStack.length > MAX_UNDO) undoStack.shift();
+  redoStack.length = 0;
+}
 
 /** O item não existe mais com esse id: a IA refinou a captura enquanto ele estava na tela. */
 export class ItemGoneError extends Error {
@@ -38,8 +46,7 @@ async function mutate(label: string, items: Item[], change: (i: Item) => Partial
       written.push(i);
     }
   } finally {
-    if (written.length) undoStack.push({ label, items: written });
-    if (undoStack.length > MAX_UNDO) undoStack.shift();
+    if (written.length) record({ label, items: written });
   }
   return label;
 }
@@ -121,21 +128,27 @@ export async function applyChanges(all: Item[], changes: Change[], raw: string):
   if (news.length) {
     const removed = (await saveCapture(raw, news, "skipped")).map((i) => ({ ...i, status: "discarded" as const }));
     if (items.length) undoStack.at(-1)!.items.push(...removed);
-    else undoStack.push({ label, items: removed });
+    else record({ label, items: removed });
   }
   return label;
 }
 
-export async function undo(): Promise<string | null> {
-  const snap = undoStack.pop();
+/** Volta os itens ao estado guardado e guarda o de agora na outra pilha. */
+async function swap(from: Snapshot[], to: Snapshot[]): Promise<string | null> {
+  const snap = from.pop();
   if (!snap) return null;
   try {
+    const current = await loadByIds(snap.items.map((i) => i.id));
     await writeAll(snap.items);
+    to.push({ label: snap.label, items: current });
   } catch (e) {
     // Falha de gravação: o passo volta pra pilha e dá pra tentar de novo.
     // Item que sumiu não tem o que restaurar, então o passo é descartado.
-    if (!(e instanceof ItemGoneError)) undoStack.push(snap);
+    if (!(e instanceof ItemGoneError)) from.push(snap);
     throw e;
   }
   return snap.label;
 }
+
+export const undo = () => swap(undoStack, redoStack);
+export const redo = () => swap(redoStack, undoStack);

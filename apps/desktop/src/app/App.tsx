@@ -14,14 +14,16 @@ import { addSpent, loadItems, onChanged } from "../lib/db";
 import { suggestions, timeOn, type Suggestion } from "../lib/inbox";
 import { agenda, freeSlots, type DayPlan } from "../lib/plan";
 import { bounds, buildView, dayHeading, dayText, inboxCount, navigable, nextDays, pickTarget, type View } from "../lib/views";
+import { bindings, keysOf } from "../lib/shortcuts";
 import { relief } from "../lib/week";
 import { FocusMode } from "./FocusMode";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
 import { ItemMenu, type MenuEntry } from "./ItemMenu";
 import { ItemRow } from "./ItemRow";
 import { Palette, viewActions, type PaletteAction } from "./Palette";
 import { Plan } from "./Plan";
 import { Settings, type ShortcutStatus } from "./Settings";
+import { Shortcuts } from "./Shortcuts";
 import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
 import { Timeline } from "./Timeline";
@@ -62,6 +64,7 @@ export function App() {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(["done"]));
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   /** Menu do item, aberto no clique direito ou pelo teclado. */
   const [menu, setMenu] = useState<{ item: Item; at: { x: number; y: number }; selection: string; open?: string } | null>(
     null,
@@ -120,11 +123,12 @@ export function App() {
     toastTimer.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
 
+  /** `delta` infinito vai ao topo ou ao fim da lista. */
   const move = useCallback(
     (delta: number) => {
       if (!nav.length) return;
       const idx = selected ? nav.indexOf(selected) : -1;
-      const next = nav[Math.max(0, Math.min(nav.length - 1, idx + delta))]!;
+      const next = nav[Math.max(0, Math.min(nav.length - 1, idx + delta))] ?? (delta < 0 ? nav[0]! : nav.at(-1)!);
       setSelectedId(next.id);
     },
     [nav, selected],
@@ -254,6 +258,21 @@ export function App() {
     showToast(label.l ? `Desfeito: ${label.l.toLowerCase()}` : "Nada pra desfazer", false);
   }, [persist, showToast]);
 
+  const doRedo = useCallback(async () => {
+    const label = await persist(actions.redo().then((l) => ({ l })));
+    if (label === null) return;
+    showToast(label.l ? `Refeito: ${label.l.toLowerCase()}` : "Nada pra refazer", false);
+  }, [persist, showToast]);
+
+  const filterArea = useCallback(
+    (next: Area | null) => {
+      if (next !== area) setRevealedId(undefined);
+      setPlanning(false);
+      setArea(next);
+    },
+    [area],
+  );
+
   const undoFocus = useCallback(() => {
     void doUndo();
     setFocused(null);
@@ -287,7 +306,7 @@ export function App() {
     });
   }, []);
 
-  const modal = paletteOpen || settingsOpen || editingId !== null || menu !== null;
+  const modal = paletteOpen || settingsOpen || shortcutsOpen || editingId !== null || menu !== null;
 
   // A tecla anterior, para `H` e `P` não dispararem junto com `G H` e `G P`.
   const keyBefore = useRef({ key: "", at: 0 });
@@ -316,86 +335,99 @@ export function App() {
     const field = (open: string) => guard(() => selected && openMenu(selected, undefined, open));
     const choose = (n: number) => choices[n] && act(actions.decide(choices[n]));
     if (focused) return; // o modo foco tem os próprios atalhos
-    return tinykeys(window, {
-      j: guard(() => move(1)),
-      ArrowDown: guard(() => move(1)),
-      k: guard(() => move(-1)),
-      ArrowUp: guard(() => move(-1)),
-      x: guard(() => act(actions.toggleDone)),
-      d: guard(() => act(actions.deferToTomorrow)),
-      t: guard(() => act(actions.bringToToday)),
-      e: guard(() => selected && setEditingId(selected.id)),
-      f: guard(() => selected?.status === "open" && setFocused(selected)),
-      // Enter no CTA do vazio, no cabeçalho e em Planejar é do botão; nos demais focos (ex.: barra lateral) age no item.
-      Enter: (e) => {
-        if (e.target instanceof HTMLElement && e.target.closest(".empty-action, .mh, .plan, .acts, .decide, .timeline, .week-tip")) return;
-        guard(() => (view === "inbox" ? choose(0) : selected && setEditingId(selected.id)))(e);
-      },
-      "1": guard(() => choose(0)),
-      "2": guard(() => choose(1)),
-      "3": guard(() => choose(2)),
-      "4": guard(() => choose(3)),
-      Backspace: guard(() => view === "inbox" && act(actions.discard)),
-      Delete: guard(() => act(actions.discard)),
-      "g h": guard(() => goTo("today")),
-      "g i": guard(() => goTo("inbox")),
-      "g p": guard(() => goTo("upcoming")),
-      "g n": guard(() => goTo("notes")),
-      p: solo(openPlan),
-      h: solo(() => selected && openMenu(selected, undefined, "time")),
-      o: field("day"),
-      a: field("area"),
-      u: field("duration"),
-      y: field("type"),
-      Escape: guard(() => setPlanning(false)),
-      // Dentro do app, N duas vezes abre a captura.
-      "n n": guard(capture),
-      "$mod+z": guard(doUndo),
-      // Com texto marcado com o mouse, o Ctrl+C é o do sistema; sem nada marcado, copia o item.
-      "$mod+c": (e) => {
-        if (modal || !selected || window.getSelection()?.toString()) return;
-        e.preventDefault();
-        void copy([selected]);
-      },
-      "$mod+Shift+c": guard(() => selected && copy([selected], true)),
-      "Shift+F10": guard(() => selected && openMenu(selected)),
-      ContextMenu: guard(() => selected && openMenu(selected)),
-      "$mod+,": guard(() => setSettingsOpen(true)),
-      "$mod+k": (e) => {
-        e.preventDefault();
-        setSettingsOpen(false);
-        setPaletteOpen((o) => !o);
-      },
-    });
-  }, [modal, focused, move, act, selected, choices, view, goTo, openPlan, capture, doUndo, copy, openMenu]);
+    return tinykeys(
+      window,
+      bindings({
+        down: guard(() => move(1)),
+        up: guard(() => move(-1)),
+        top: guard(() => move(-Infinity)),
+        bottom: guard(() => move(Infinity)),
+        done: guard(() => act(actions.toggleDone)),
+        defer: guard(() => act(actions.deferToTomorrow)),
+        today: guard(() => act(actions.bringToToday)),
+        edit: guard(() => selected && setEditingId(selected.id)),
+        focus: guard(() => selected?.status === "open" && setFocused(selected)),
+        // Enter no CTA do vazio, no cabeçalho e em Planejar é do botão; nos demais focos (ex.: barra lateral) age no item.
+        enter: (e) => {
+          if (e.target instanceof HTMLElement && e.target.closest(".empty-action, .mh, .plan, .acts, .decide, .timeline, .week-tip")) return;
+          guard(() => (view === "inbox" ? choose(0) : selected && setEditingId(selected.id)))(e);
+        },
+        choose: (e) => guard(() => choose(Number(e.key) - 1))(e),
+        drop: guard(() => view === "inbox" && act(actions.discard)),
+        discard: guard(() => act(actions.discard)),
+        "go-today": guard(() => goTo("today")),
+        "go-inbox": guard(() => goTo("inbox")),
+        "go-upcoming": guard(() => goTo("upcoming")),
+        "go-notes": guard(() => goTo("notes")),
+        "area-1": guard(() => filterArea(AREAS[0])),
+        "area-2": guard(() => filterArea(AREAS[1])),
+        "area-3": guard(() => filterArea(AREAS[2])),
+        plan: solo(openPlan),
+        time: solo(() => selected && openMenu(selected, undefined, "time")),
+        day: field("day"),
+        area: field("area"),
+        duration: field("duration"),
+        type: field("type"),
+        escape: guard(() => (planning ? setPlanning(false) : filterArea(null))),
+        capture: guard(capture),
+        undo: guard(doUndo),
+        redo: guard(doRedo),
+        // Com texto marcado com o mouse, o Ctrl+C é o do sistema; sem nada marcado, copia o item.
+        copy: (e) => {
+          if (modal || !selected || window.getSelection()?.toString()) return;
+          e.preventDefault();
+          void copy([selected]);
+        },
+        "copy-when": guard(() => selected && copy([selected], true)),
+        menu: guard(() => selected && openMenu(selected)),
+        settings: guard(() => setSettingsOpen(true)),
+        shortcuts: guard(() => setShortcutsOpen(true)),
+        palette: (e) => {
+          if (shortcutsOpen) return;
+          e.preventDefault();
+          setSettingsOpen(false);
+          setPaletteOpen((o) => !o);
+        },
+      }),
+    );
+  }, [modal, focused, move, act, selected, choices, view, goTo, openPlan, capture, doUndo, doRedo, copy, openMenu, planning, filterArea, shortcutsOpen]);
+
+  const item = (id: string, label: string, icon: IconName, run: () => void, keys = keysOf(id)): PaletteAction => ({
+    id,
+    label,
+    icon,
+    keys,
+    group: "Item",
+    run,
+  });
 
   const paletteActions: PaletteAction[] = [
-    { id: "capture", label: "Capturar", icon: "plus", keys: "N N", group: "Geral", run: capture },
-    { id: "undo", label: "Desfazer", icon: "undo", keys: "Ctrl Z", group: "Geral", run: doUndo },
-    { id: "plan", label: "Planejar o dia", icon: "cal", keys: "P", group: "Geral", run: openPlan },
+    { id: "capture", label: "Capturar", icon: "plus", keys: keysOf("capture"), group: "Geral", run: capture },
+    { id: "undo", label: "Desfazer", icon: "undo", keys: keysOf("undo"), group: "Geral", run: doUndo },
+    { id: "redo", label: "Refazer", icon: "redo", keys: keysOf("redo"), group: "Geral", run: doRedo },
+    { id: "plan", label: "Planejar o dia", icon: "cal", keys: keysOf("plan"), group: "Geral", run: openPlan },
+    { id: "shortcuts", label: "Atalhos", icon: "keyboard", keys: keysOf("shortcuts"), group: "Geral", run: () => setShortcutsOpen(true) },
     ...viewActions(goTo),
     ...(selected
-      ? ([
-          ...choices.map((c, n) => ({ id: `choice${n}`, label: c.label, icon: "corner", keys: String(n + 1), run: () => act(actions.decide(c)) })),
-          ...(selected.status === "open"
-            ? [{ id: "focus", label: "Focar", icon: "focus", keys: "F", run: () => setFocused(selected) }]
-            : []),
-          { id: "done", label: selected.status === "done" ? "Reabrir" : "Concluir", icon: "check", keys: "X", run: () => act(actions.toggleDone) },
-          { id: "defer", label: "Adiar pra amanhã", icon: "next", keys: "D", run: () => act(actions.deferToTomorrow) },
-          { id: "today", label: "Trazer pra hoje", icon: "sun", keys: "T", run: () => act(actions.bringToToday) },
-          { id: "edit", label: "Editar", icon: "note", keys: "E", run: () => setEditingId(selected.id) },
-          { id: "time", label: "Mudar a hora", icon: "focus", keys: "H", run: () => openMenu(selected, undefined, "time") },
-          { id: "day", label: "Mover para outro dia", icon: "cal", keys: "O", run: () => openMenu(selected, undefined, "day") },
-          { id: "area", label: "Mudar a área", icon: "corner", keys: "A", run: () => openMenu(selected, undefined, "area") },
-          { id: "duration", label: "Mudar a duração", icon: "focus", keys: "U", run: () => openMenu(selected, undefined, "duration") },
-          { id: "type", label: "Mudar o tipo", icon: "note", keys: "Y", run: () => openMenu(selected, undefined, "type") },
-          { id: "copy", label: "Copiar", icon: "copy", keys: "Ctrl C", run: () => copy([selected]) },
-          { id: "copy-when", label: "Copiar com data e hora", icon: "copy", keys: "Ctrl Shift C", run: () => copy([selected], true) },
-          { id: "menu", label: "Menu do item", icon: "more", keys: "Shift F10", run: () => openMenu(selected) },
-          { id: "discard", label: selected.inInbox ? "Descartar" : "Excluir", icon: "trash", keys: selected.inInbox ? "⌫" : "Del", run: () => act(actions.discard) },
-        ] as const).map((a) => ({ ...a, group: "Item" }) as PaletteAction)
+      ? [
+          ...choices.map((c, n) => item(`choice${n}`, c.label, "corner", () => act(actions.decide(c)), String(n + 1))),
+          ...(selected.status === "open" ? [item("focus", "Focar", "focus", () => setFocused(selected))] : []),
+          item("done", selected.status === "done" ? "Reabrir" : "Concluir", "check", () => act(actions.toggleDone)),
+          item("defer", "Adiar pra amanhã", "next", () => act(actions.deferToTomorrow)),
+          item("today", "Trazer pra hoje", "sun", () => act(actions.bringToToday)),
+          item("edit", "Editar", "note", () => setEditingId(selected.id)),
+          item("time", "Mudar a hora", "focus", () => openMenu(selected, undefined, "time")),
+          item("day", "Mover para outro dia", "cal", () => openMenu(selected, undefined, "day")),
+          item("area", "Mudar a área", "corner", () => openMenu(selected, undefined, "area")),
+          item("duration", "Mudar a duração", "focus", () => openMenu(selected, undefined, "duration")),
+          item("type", "Mudar o tipo", "note", () => openMenu(selected, undefined, "type")),
+          item("copy", "Copiar", "copy", () => copy([selected])),
+          item("copy-when", "Copiar com data e hora", "copy", () => copy([selected], true)),
+          item("menu", "Menu do item", "more", () => openMenu(selected)),
+          item("discard", selected.inInbox ? "Descartar" : "Excluir", "trash", () => act(actions.discard), keysOf(selected.inInbox ? "drop" : "discard")),
+        ]
       : []),
-    { id: "settings", label: "Ajustes", icon: "cog", keys: "Ctrl ,", group: "Ajustes", run: () => setSettingsOpen(true) },
+    { id: "settings", label: "Ajustes", icon: "cog", keys: keysOf("settings"), group: "Ajustes", run: () => setSettingsOpen(true) },
   ];
 
   const shortcutKeys = (shortcut?.accelerator ?? "Ctrl+Alt+N").replace(/\+/g, " + ");
@@ -440,13 +472,13 @@ export function App() {
   };
 
   const menuEntries = (item: Item, selection: string): MenuEntry[] => [
-    { id: "copy", label: "Copiar", keys: "Ctrl C", run: () => (selection ? writeText(selection) : copy([item])) },
-    { id: "copy-when", label: "Copiar com data e hora", keys: "Ctrl Shift C", run: () => copy([item], true) },
+    { id: "copy", label: "Copiar", keys: keysOf("copy"), run: () => (selection ? writeText(selection) : copy([item])) },
+    { id: "copy-when", label: "Copiar com data e hora", keys: keysOf("copy-when"), run: () => copy([item], true) },
     { id: "edit", label: "Editar", keys: "E", run: () => setEditingId(item.id) },
     {
       id: "time",
       label: "Hora",
-      keys: "H",
+      keys: keysOf("time"),
       input: {
         placeholder: "15h, 9:30…",
         parse: (text) => {
@@ -462,7 +494,7 @@ export function App() {
     {
       id: "day",
       label: "Outro dia",
-      keys: "O",
+      keys: keysOf("day"),
       sub: [
         ...(item.date === today ? [] : [{ id: today, label: "Hoje", run: () => act(actions.bringToToday, item) }]),
         ...nextDays(now).map((date) => ({
@@ -476,7 +508,7 @@ export function App() {
     {
       id: "area",
       label: "Área",
-      keys: "A",
+      keys: keysOf("area"),
       sub: [...AREAS, null].map((a) => ({
         id: a ?? "none",
         label: a ? a[0]!.toUpperCase() + a.slice(1) : "Sem área",
@@ -487,7 +519,7 @@ export function App() {
     {
       id: "duration",
       label: "Duração",
-      keys: "U",
+      keys: keysOf("duration"),
       input: {
         placeholder: "40 min, 1h30…",
         parse: (text) => {
@@ -505,7 +537,7 @@ export function App() {
     {
       id: "type",
       label: "Tipo",
-      keys: "Y",
+      keys: keysOf("type"),
       sub: ITEM_TYPES.map((type) => ({
         id: type,
         label: TYPE_LABEL[type],
@@ -513,9 +545,9 @@ export function App() {
         run: () => act(actions.setType(type), item),
       })),
     },
-    ...(item.status === "open" ? [{ id: "focus", label: "Focar", keys: "F", run: () => setFocused(item) }] : []),
-    { id: "done", label: item.status === "done" ? "Reabrir" : "Concluir", keys: "X", run: () => act(actions.toggleDone, item) },
-    { id: "discard", label: item.inInbox ? "Descartar" : "Excluir", keys: "Del", run: () => act(actions.discard, item) },
+    ...(item.status === "open" ? [{ id: "focus", label: "Focar", keys: keysOf("focus"), run: () => setFocused(item) }] : []),
+    { id: "done", label: item.status === "done" ? "Reabrir" : "Concluir", keys: keysOf("done"), run: () => act(actions.toggleDone, item) },
+    { id: "discard", label: item.inInbox ? "Descartar" : "Excluir", keys: keysOf(item.inInbox ? "drop" : "discard"), run: () => act(actions.discard, item) },
   ];
 
   const subtitle = { today: dayText(today, today), inbox: "incertos ou sem data", upcoming: "7 dias", notes: "ideias e anotações" }[view];
@@ -567,11 +599,7 @@ export function App() {
           area={area}
           inboxCount={inbox}
           onView={goTo}
-          onArea={(nextArea) => {
-            if (nextArea !== area) setRevealedId(undefined);
-            setPlanning(false);
-            setArea(nextArea);
-          }}
+          onArea={filterArea}
           onPalette={openPalette}
           onSettings={() => setSettingsOpen(true)}
         />
@@ -705,9 +733,16 @@ export function App() {
           )}
         </main>
       </div>
-      <StatusBar shortcut={shortcutKeys} onCapture={capture} onPalette={openPalette} />
+      <StatusBar
+        shortcut={shortcutKeys}
+        view={view}
+        onCapture={capture}
+        onPalette={openPalette}
+        onShortcuts={() => setShortcutsOpen(true)}
+      />
 
       {settingsOpen && <Settings status={shortcut} onClose={() => setSettingsOpen(false)} />}
+      {shortcutsOpen && <Shortcuts global={shortcutKeys} onClose={() => setShortcutsOpen(false)} />}
       {menu && (
         <ItemMenu
           label={`Ações de “${menu.item.title}”`}
