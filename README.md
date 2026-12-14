@@ -145,6 +145,8 @@ Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em te
 | Adiar para amanhã | `D` |
 | Trazer para hoje | `T` |
 | Editar o título | `E` |
+| Copiar o item, ou com data e hora | `Ctrl+C` ou `Ctrl+Shift+C` |
+| Menu do item (também no clique direito) | `Shift+F10` ou a tecla de menu |
 | No Inbox: escolher quando, aceitar a primeira sugestão ou descartar | `1` a `4`, `Enter` ou `Backspace` |
 | Excluir | `Delete` |
 | Desfazer | `Ctrl+Z` |

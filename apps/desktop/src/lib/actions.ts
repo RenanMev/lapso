@@ -1,5 +1,5 @@
 /** Ações sobre itens. Toda ação guarda o estado anterior para o Ctrl+Z. */
-import { addDays, toHHMM, toISODate, type Item } from "@lapso/core";
+import { addDays, toHHMM, toISODate, type Area, type Item } from "@lapso/core";
 import { saveCapture, writeItem } from "./db";
 import type { Change } from "./agent";
 import type { DayPlan } from "./plan";
@@ -84,6 +84,9 @@ export const decide = ({ date, time }: Pick<Item, "date" | "time">) => (i: Item)
 
 export const setDuration = (durationMin: number) => (i: Item) =>
   mutate("Duração guardada", [i], () => ({ durationMin }));
+
+export const setArea = (area: Area | null) => (i: Item) =>
+  mutate(area ? `Área: ${area}` : "Sem área", [i], () => ({ area, userEdited: true }));
 
 export const discard = (i: Item) => mutate("Descartado", [i], () => ({ status: "discarded" }));
 

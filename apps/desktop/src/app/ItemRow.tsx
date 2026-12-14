@@ -20,6 +20,7 @@ interface Props {
   onToggle: () => void;
   onRename: (title: string) => void;
   onCancelEdit: () => void;
+  onMenu: (at: { x: number; y: number }) => void;
 }
 
 function hints(item: Item, view: View): Array<[string, string]> {
@@ -29,7 +30,7 @@ function hints(item: Item, view: View): Array<[string, string]> {
   return [["F", "focar"], ["X", "concluir"], ["D", "adiar"], ["E", "editar"]];
 }
 
-export function ItemRow({ item, view, now, today, focus, behind, decide, selected, editing, onSelect, onToggle, onRename, onCancelEdit }: Props) {
+export function ItemRow({ item, view, now, today, focus, behind, decide, selected, editing, onSelect, onToggle, onRename, onCancelEdit, onMenu }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(item.title);
@@ -76,7 +77,12 @@ export function ItemRow({ item, view, now, today, focus, behind, decide, selecte
       className={`r t-${item.type}${selected ? " sel" : ""}${item.status === "done" ? " done" : ""}${current ? " now" : ""}${behind ? " behind" : ""}${decide ? " deciding" : ""}`}
       style={current ? ({ "--p": `${progress * 100}%` } as React.CSSProperties) : undefined}
       // Só o clique seleciona: o mouse de passagem só destaca, e os atalhos continuam no item escolhido.
-      onMouseDown={onSelect}
+      onMouseDown={(e) => e.button === 0 && onSelect()}
+      onContextMenu={(e) => {
+        if (editing) return;
+        e.preventDefault();
+        onMenu({ x: e.clientX, y: e.clientY });
+      }}
       role="option"
       aria-selected={selected}
     >

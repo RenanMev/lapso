@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { tinykeys } from "tinykeys";
-import { toISODate, type Area, type Item } from "@lapso/core";
+import { AREAS, toISODate, type Area, type Item } from "@lapso/core";
 import * as actions from "../lib/actions";
 import type { Change } from "../lib/agent";
 import { processQueue } from "../lib/ai";
 import { syncVoiceShortcut } from "../lib/audio";
+import { copyText } from "../lib/copy";
 import { addSpent, loadItems, onChanged } from "../lib/db";
 import { suggestions, timeOn, type Suggestion } from "../lib/inbox";
 import { agenda, type DayPlan } from "../lib/plan";
-import { bounds, buildView, dayText, inboxCount, navigable, pickTarget, type View } from "../lib/views";
+import { bounds, buildView, dayHeading, dayText, inboxCount, navigable, nextDays, pickTarget, type View } from "../lib/views";
 import { relief } from "../lib/week";
 import { FocusMode } from "./FocusMode";
 import { Icon } from "./Icon";
+import { ItemMenu, type MenuEntry } from "./ItemMenu";
 import { ItemRow } from "./ItemRow";
 import { Palette, viewActions, type PaletteAction } from "./Palette";
 import { Plan } from "./Plan";
@@ -58,6 +61,8 @@ export function App() {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(["done"]));
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** Menu do item, aberto no clique direito ou pelo teclado. */
+  const [menu, setMenu] = useState<{ item: Item; at: { x: number; y: number }; selection: string } | null>(null);
   const [ignoredDays, setIgnoredDays] = useState<ReadonlySet<string>>(new Set());
   /** `undo`: a ação entrou no histórico, então o Ctrl+Z tem o que desfazer. */
   const [toast, setToast] = useState<{ msg: string; undo: boolean } | null>(null);
@@ -253,7 +258,32 @@ export function App() {
 
   const capture = useCallback(() => invoke("show_capture"), []);
 
-  const modal = paletteOpen || settingsOpen || editingId !== null;
+  const copy = useCallback(
+    async (list: Item[], when = false) => {
+      if (!list.length) return;
+      try {
+        await writeText(copyText(list, toISODate(new Date()), when));
+        showToast(list.length === 1 ? `Copiado: “${list[0]!.title}”` : `Copiados ${list.length} itens`, false);
+      } catch {
+        showToast("Não foi possível copiar.", false);
+      }
+    },
+    [showToast],
+  );
+
+  /** Abre o menu do item; pelo teclado, sobre a linha selecionada. */
+  const openMenu = useCallback((item: Item, at?: { x: number; y: number }) => {
+    const row = document.querySelector<HTMLElement>('.r[aria-selected="true"] .ti');
+    const r = row?.getBoundingClientRect();
+    setSelectedId(item.id);
+    setMenu({
+      item,
+      at: at ?? { x: r ? r.left : 200, y: r ? r.bottom + 4 : 200 },
+      selection: window.getSelection()?.toString() ?? "",
+    });
+  }, []);
+
+  const modal = paletteOpen || settingsOpen || editingId !== null || menu !== null;
 
   useEffect(() => {
     const guard = (fn: () => void) => (e: KeyboardEvent) => {
@@ -293,6 +323,15 @@ export function App() {
       // Dentro do app, N duas vezes abre a captura.
       "n n": guard(capture),
       "$mod+z": guard(doUndo),
+      // Com texto marcado com o mouse, o Ctrl+C é o do sistema; sem nada marcado, copia o item.
+      "$mod+c": (e) => {
+        if (modal || !selected || window.getSelection()?.toString()) return;
+        e.preventDefault();
+        void copy([selected]);
+      },
+      "$mod+Shift+c": guard(() => selected && copy([selected], true)),
+      "Shift+F10": guard(() => selected && openMenu(selected)),
+      ContextMenu: guard(() => selected && openMenu(selected)),
       "$mod+,": guard(() => setSettingsOpen(true)),
       "$mod+k": (e) => {
         e.preventDefault();
@@ -300,7 +339,7 @@ export function App() {
         setPaletteOpen((o) => !o);
       },
     });
-  }, [modal, focused, move, act, selected, choices, view, goTo, openPlan, capture, doUndo]);
+  }, [modal, focused, move, act, selected, choices, view, goTo, openPlan, capture, doUndo, copy, openMenu]);
 
   const paletteActions: PaletteAction[] = [
     { id: "capture", label: "Capturar", icon: "plus", keys: "N N", group: "Geral", run: capture },
@@ -317,6 +356,9 @@ export function App() {
           { id: "defer", label: "Adiar pra amanhã", icon: "next", keys: "D", run: () => act(actions.deferToTomorrow) },
           { id: "today", label: "Trazer pra hoje", icon: "sun", keys: "T", run: () => act(actions.bringToToday) },
           { id: "edit", label: "Editar título", icon: "note", keys: "E", run: () => setEditingId(selected.id) },
+          { id: "copy", label: "Copiar", icon: "copy", keys: "Ctrl C", run: () => copy([selected]) },
+          { id: "copy-when", label: "Copiar com data e hora", icon: "copy", keys: "Ctrl Shift C", run: () => copy([selected], true) },
+          { id: "menu", label: "Menu do item", icon: "more", keys: "Shift F10", run: () => openMenu(selected) },
           { id: "discard", label: selected.inInbox ? "Descartar" : "Excluir", icon: "trash", keys: selected.inInbox ? "⌫" : "Del", run: () => act(actions.discard) },
         ] as const).map((a) => ({ ...a, group: "Item" }) as PaletteAction)
       : []),
@@ -340,6 +382,7 @@ export function App() {
       persist(actions.rename(item, title)).then((label) => label !== null && showToast(label));
     },
     onCancelEdit: () => setEditingId(null),
+    onMenu: (at: { x: number; y: number }) => openMenu(item, at),
     decide:
       view === "inbox" && selected?.id === item.id
         ? {
@@ -349,6 +392,38 @@ export function App() {
           }
         : undefined,
   });
+
+  const menuEntries = (item: Item, selection: string): MenuEntry[] => [
+    { id: "copy", label: "Copiar", keys: "Ctrl C", run: () => (selection ? writeText(selection) : copy([item])) },
+    { id: "copy-when", label: "Copiar com data e hora", keys: "Ctrl Shift C", run: () => copy([item], true) },
+    { id: "edit", label: "Editar", keys: "E", run: () => setEditingId(item.id) },
+    {
+      id: "day",
+      label: "Mover para outro dia",
+      sub: [
+        ...(item.date === today ? [] : [{ id: today, label: "Hoje", run: () => act(actions.bringToToday, item) }]),
+        ...nextDays(now).map((date) => ({
+          id: date,
+          label: dayHeading(date, today),
+          current: item.date === date,
+          run: () => act(actions.deferTo(date), item),
+        })),
+      ],
+    },
+    {
+      id: "area",
+      label: "Área",
+      sub: [...AREAS, null].map((a) => ({
+        id: a ?? "none",
+        label: a ? a[0]!.toUpperCase() + a.slice(1) : "Sem área",
+        current: item.area === a,
+        run: () => persist(actions.setArea(a)(item)).then((label) => label !== null && showToast(label)),
+      })),
+    },
+    ...(item.status === "open" ? [{ id: "focus", label: "Focar", keys: "F", run: () => setFocused(item) }] : []),
+    { id: "done", label: item.status === "done" ? "Reabrir" : "Concluir", keys: "X", run: () => act(actions.toggleDone, item) },
+    { id: "discard", label: item.inInbox ? "Descartar" : "Excluir", keys: "Del", run: () => act(actions.discard, item) },
+  ];
 
   const subtitle = { today: dayText(today, today), inbox: "incertos ou sem data", upcoming: "7 dias", notes: "ideias e anotações" }[view];
   const openPalette = () => {
@@ -540,6 +615,14 @@ export function App() {
       <StatusBar shortcut={shortcutKeys} onCapture={capture} onPalette={openPalette} />
 
       {settingsOpen && <Settings status={shortcut} onClose={() => setSettingsOpen(false)} />}
+      {menu && (
+        <ItemMenu
+          label={`Ações de “${menu.item.title}”`}
+          entries={menuEntries(menu.item, menu.selection)}
+          at={menu.at}
+          onClose={() => setMenu(null)}
+        />
+      )}
       {notice}
     </div>
   );
