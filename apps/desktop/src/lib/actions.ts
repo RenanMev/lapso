@@ -1,5 +1,5 @@
 /** Ações sobre itens. Toda ação guarda o estado anterior para o Ctrl+Z. */
-import { addDays, toHHMM, toISODate, type Area, type Item } from "@lapso/core";
+import { TYPE_LABEL, addDays, formatDuration, toHHMM, toISODate, type Area, type Item, type ItemType } from "@lapso/core";
 import { saveCapture, writeItem } from "./db";
 import type { Change } from "./agent";
 import type { DayPlan } from "./plan";
@@ -92,6 +92,24 @@ export const discard = (i: Item) => mutate("Descartado", [i], () => ({ status: "
 
 export const rename = (i: Item, title: string) =>
   mutate("Título editado", [i], () => ({ title: title.trim() || i.title, userEdited: true }));
+
+/** A edição do texto, já passada pelo parser (`editPatch`). */
+export const edit = (i: Item, patch: Partial<Item>) => mutate("Editado", [i], () => patch);
+
+/** Sem dia, a hora vale para hoje. */
+export const setTime = (time: string | null) => (i: Item) =>
+  mutate(time ? `Hora: ${time}` : "Sem hora", [i], (x) => ({
+    time,
+    moment: null,
+    ...(time && !x.date && { date: today(), inInbox: false }),
+    userEdited: true,
+  }));
+
+export const changeDuration = (min: number) => (i: Item) =>
+  mutate(`Duração: ${formatDuration(min)}`, [i], () => ({ durationMin: min, userEdited: true }));
+
+export const setType = (type: ItemType) => (i: Item) =>
+  mutate(`Agora é ${TYPE_LABEL[type].toLowerCase()}`, [i], () => ({ type, userEdited: true }));
 
 /** O que a pessoa confirmou de um pedido à IA. Um único Ctrl+Z desfaz tudo, inclusive o que foi criado. */
 export async function applyChanges(all: Item[], changes: Change[], raw: string): Promise<string> {

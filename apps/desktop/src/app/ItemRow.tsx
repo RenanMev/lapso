@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { TYPE_LABEL, formatDay, formatDuration, noticeAt, toISODate, type Item } from "@lapso/core";
+import { describe, editPatch } from "../lib/edit";
 import { reason, type Suggestion } from "../lib/inbox";
 import { focusText, lateText, type Focus, type View } from "../lib/views";
 import { OtherDay } from "./OtherDay";
@@ -18,7 +19,9 @@ interface Props {
   editing: boolean;
   onSelect: () => void;
   onToggle: () => void;
-  onRename: (title: string) => void;
+  /** `parse`: o texto passa pelo parser (Enter); sem ele, vira só o título (Ctrl+Enter). */
+  onRename: (text: string, parse: boolean) => void;
+  onEdit: () => void;
   onCancelEdit: () => void;
   onMenu: (at: { x: number; y: number }) => void;
 }
@@ -30,7 +33,7 @@ function hints(item: Item, view: View): Array<[string, string]> {
   return [["F", "focar"], ["X", "concluir"], ["D", "adiar"], ["E", "editar"]];
 }
 
-export function ItemRow({ item, view, now, today, focus, behind, decide, selected, editing, onSelect, onToggle, onRename, onCancelEdit, onMenu }: Props) {
+export function ItemRow({ item, view, now, today, focus, behind, decide, selected, editing, onSelect, onToggle, onRename, onCancelEdit, onEdit, onMenu }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(item.title);
@@ -100,21 +103,30 @@ export function ItemRow({ item, view, now, today, focus, behind, decide, selecte
         <span className={item.type === "event" ? "evbar" : item.type === "note" ? "dot" : "cb"} />
       </button>
       {editing ? (
-        <input
-          ref={inputRef}
-          className="ti edit"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === "Enter") onRename(draft);
-            if (e.key === "Escape") onCancelEdit();
-          }}
-          onBlur={onCancelEdit}
-          aria-label="Título"
-        />
+        <span className="edit-wrap">
+          <input
+            ref={inputRef}
+            className="ti edit"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Enter") onRename(draft, !(e.ctrlKey || e.metaKey));
+              if (e.key === "Escape") onCancelEdit();
+            }}
+            onBlur={onCancelEdit}
+            aria-label="Título"
+            aria-describedby={`${item.id}-understood`}
+          />
+          <span className="understood" id={`${item.id}-understood`}>
+            <span>{draft.trim() && draft.trim() !== item.title ? describe({ ...item, ...editPatch(item, draft, now) }, today) : ""}</span>
+            <span className="k">↵ salvar · Ctrl ↵ só o título</span>
+          </span>
+        </span>
       ) : (
-        <span className="ti">{item.title}</span>
+        <span className="ti" onDoubleClick={onEdit}>
+          {item.title}
+        </span>
       )}
       <span className="end">
         <span className="meta">

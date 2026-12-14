@@ -10,6 +10,8 @@ export interface MenuEntry {
   sub?: MenuEntry[];
   /** Marca a opção atual numa segunda lista. */
   current?: boolean;
+  /** Campo no topo da segunda lista: o texto vira uma ação, ou `null` quando não deu para entender. */
+  input?: { placeholder: string; parse: (text: string) => (() => void) | null };
 }
 
 interface Props {
@@ -29,8 +31,11 @@ const TITLEBAR = 38;
 export function ItemMenu({ label, entries, at, open, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [subId, setSubId] = useState(open ?? null);
+  const [text, setText] = useState("");
+  const [invalid, setInvalid] = useState(false);
   const parent = entries.find((e) => e.id === subId);
   const list = parent?.sub ?? entries;
+  const input = parent?.input;
 
   useLayoutEffect(() => {
     const el = ref.current!;
@@ -39,7 +44,7 @@ export function ItemMenu({ label, entries, at, open, onClose }: Props) {
     const fits = at.y + height <= window.innerHeight - GAP;
     el.style.top = `${fits ? at.y : Math.max(TITLEBAR, window.innerHeight - height - GAP)}px`;
     const current = el.querySelector<HTMLButtonElement>('[aria-checked="true"]');
-    (current ?? el.querySelector("button"))?.focus();
+    (el.querySelector("input") ?? current ?? el.querySelector("button"))?.focus();
   }, [at, subId]);
 
   useLayoutEffect(() => {
@@ -50,7 +55,11 @@ export function ItemMenu({ label, entries, at, open, onClose }: Props) {
   }, []);
 
   const choose = (entry: MenuEntry) => {
-    if (entry.sub) return setSubId(entry.id);
+    if (entry.sub) {
+      setText("");
+      setInvalid(false);
+      return setSubId(entry.id);
+    }
     onClose();
     entry.run?.();
   };
@@ -60,10 +69,22 @@ export function ItemMenu({ label, entries, at, open, onClose }: Props) {
   const onKeyDown = (e: React.KeyboardEvent) => {
     // O menu responde sozinho: os atalhos da lista não disparam por trás dele.
     e.stopPropagation();
-    const buttons = [...ref.current!.querySelectorAll<HTMLButtonElement>("button")];
-    const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const buttons = [...ref.current!.querySelectorAll<HTMLElement>("input, button")];
+    const idx = buttons.indexOf(document.activeElement as HTMLElement);
     const focus = (n: number) => buttons[(n + buttons.length) % buttons.length]?.focus();
-    const entry = list[idx];
+    const entry = list[idx - (input ? 1 : 0)];
+    if (e.target instanceof HTMLInputElement) {
+      // No campo, as letras e as setas de lado são do texto.
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const run = input!.parse(text);
+        if (!run) return setInvalid(true);
+        onClose();
+        run();
+        return;
+      }
+      if (!["ArrowDown", "ArrowUp", "Escape", "Tab"].includes(e.key)) return;
+    }
     const keys: Record<string, (() => void) | undefined> = {
       ArrowDown: () => focus(idx + 1),
       ArrowUp: () => focus(idx - 1),
@@ -99,6 +120,19 @@ export function ItemMenu({ label, entries, at, open, onClose }: Props) {
         onKeyDown={onKeyDown}
       >
         {parent && <div className="menu-head">{parent.label}</div>}
+        {input && (
+          <input
+            className="menu-input"
+            value={text}
+            placeholder={input.placeholder}
+            aria-label={parent.label}
+            aria-invalid={invalid}
+            onChange={(e) => {
+              setText(e.target.value);
+              setInvalid(false);
+            }}
+          />
+        )}
         {list.map((entry) => (
           <button
             key={entry.id}

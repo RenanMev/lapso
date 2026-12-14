@@ -866,6 +866,38 @@ body.capture-body {
   min-width: 0;
 }
 
+.r .edit-wrap {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 6px 0;
+}
+
+.r .understood {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  min-height: 16px;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.r .understood > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Editando, a linha é do campo: as dicas de atalho dão lugar ao que o Lapso entendeu. */
+.r:has(.edit-wrap) .end {
+  display: none;
+}
+
+.r:has(.edit-wrap) {
+  grid-template-columns: 50px 18px 1fr;
+}
+
 .r .ti.edit {
   width: 100%;
   background: none;
@@ -1937,6 +1969,20 @@ body.capture-body {
 
 .menu button .ti {
   flex: 1;
+}
+
+.menu-input {
+  margin: 0 0 4px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 13px;
+  outline: none;
+}
+
+.menu-input[aria-invalid="true"] {
+  box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.5) inset;
 }
 
 .menu button svg.i {
