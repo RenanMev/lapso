@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300" role="img" aria-label="Lapso">
+  <defs>
+    <linearGradient id="upper" x1="0" y1="0" x2="1" y2="0.78">
+      <stop stop-color="#c7c9ee"/>
+      <stop offset=".36" stop-color="#8b8eaf"/>
+      <stop offset=".72" stop-color="#575b82"/>
+      <stop offset="1" stop-color="#303858"/>
+    </linearGradient>
+    <linearGradient id="lower" x1="0" y1=".25" x2="1" y2=".65">
+      <stop stop-color="#3d3a70"/>
+      <stop offset=".31" stop-color="#282356"/>
+      <stop offset=".64" stop-color="#4545ef"/>
+      <stop offset="1" stop-color="#80c7ff"/>
+    </linearGradient>
+    <radialGradient id="sheen" cx=".12" cy=".67" r=".72" gradientTransform="translate(0 .05) scale(.85 1)">
+      <stop stop-color="#fff" stop-opacity=".67"/>
+      <stop offset=".34" stop-color="#b4bcff" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#bec5ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blue" cx=".84" cy=".83" r=".65">
+      <stop stop-color="#6bbcff" stop-opacity=".64"/>
+      <stop offset=".52" stop-color="#5547ff" stop-opacity=".4"/>
+      <stop offset="1" stop-color="#5143ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="edge" x1="0" y1=".1" x2="1" y2="1">
+      <stop stop-color="#c9cdff" stop-opacity=".65"/>
+      <stop offset=".43" stop-color="#818bb8" stop-opacity=".4"/>
+      <stop offset=".78" stop-color="#8588ff" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#a6dcff" stop-opacity=".9"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#e3eaff" stop-opacity=".85"/>
+      <stop offset=".62" stop-color="#9abbff" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#747cff" stop-opacity=".12"/>
+    </linearGradient>
+    <path id="upperShape" d="M27 218 89 67C101 39 116 30 138 30H226Q241 30 234 45L195 141C189 157 179 171 155 178L71 199C48 205 33 215 25 234Z"/>
+    <path id="lowerShape" d="M25 234C33 213 52 205 76 199L155 178C175 173 187 161 195 141 189 158 195 169 212 169H259C276 169 283 178 275 194L253 246C245 263 237 270 217 270H58C35 270 19 257 25 234Z"/>
+  </defs>
+  <use href="#upperShape" fill="url(#upper)"/>
+  <use href="#upperShape" fill="url(#sheen)"/>
+  <use href="#lowerShape" fill="url(#lower)"/>
+  <use href="#lowerShape" fill="url(#blue)"/>
+  <path d="M25 234 89 67C101 39 116 30 138 30H226Q241 30 234 45L195 141C189 158 195 169 212 169H259C276 169 283 178 275 194L253 246C245 263 237 270 217 270H58C35 270 19 257 25 234Z" fill="none" stroke="url(#edge)" stroke-width=".85"/>
+  <path d="M25 234C33 213 52 205 76 199L155 178C175 173 187 161 195 141" fill="none" stroke="url(#fold)" stroke-width="1.1"/>
+</svg>
