@@ -197,3 +197,25 @@ test("encaixar depois de um evento, e acompanhar quando ele muda", async ({ open
   await page.keyboard.press("d");
   await expect.poll(() => row("Ligar pro banco")).toEqual({ date: "2026-12-11", time: "17:15", moment: null, after_id: null });
 });
+
+test("passar o mouse não muda o item em que os atalhos agem", async ({ open, lapso }) => {
+  lapso.add({ title: "Pagar o boleto", date: TODAY });
+  lapso.add({ title: "Estudar inglês", date: TODAY });
+  const page = await open();
+  const rows = page.getByRole("option");
+  const selected = page.getByRole("option", { selected: true });
+  await expect(rows).toHaveCount(2);
+
+  await page.keyboard.press("j");
+  const chosen = (await selected.locator(".ti").textContent())!;
+  const passing = rows.filter({ hasNotText: chosen });
+  await passing.hover();
+  await passing.hover({ position: { x: 60, y: 12 } });
+  await expect(selected).toContainText(chosen);
+
+  await page.keyboard.press("x");
+  await expect.poll(() => lapso.query("SELECT title FROM items WHERE status = 'done'")).toEqual([{ title: chosen }]);
+
+  await passing.click();
+  await expect(passing).toHaveAttribute("aria-selected", "true");
+});

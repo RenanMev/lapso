@@ -75,12 +75,8 @@ export function ItemRow({ item, view, now, today, focus, behind, decide, selecte
       ref={ref}
       className={`r t-${item.type}${selected ? " sel" : ""}${item.status === "done" ? " done" : ""}${current ? " now" : ""}${behind ? " behind" : ""}${decide ? " deciding" : ""}`}
       style={current ? ({ "--p": `${progress * 100}%` } as React.CSSProperties) : undefined}
+      // Só o clique seleciona: o mouse de passagem só destaca, e os atalhos continuam no item escolhido.
       onMouseDown={onSelect}
-      // Só movimento de verdade: a lista rolando sob o mouse parado não muda a seleção.
-      onMouseMove={(e) => {
-        // No Inbox o selecionado cresce, e a lista pularia sob o mouse: lá, só o clique seleciona.
-        if (view !== "inbox" && !selected && !editing && (e.movementX || e.movementY)) onSelect();
-      }}
       role="option"
       aria-selected={selected}
     >
