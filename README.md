@@ -13,7 +13,7 @@
   <img src="docs/imagens/captura.gif" width="720" alt="Na barra do Lapso, a frase “dentista amanhã 10h e lembrar de pagar o boleto hoje” vira dois itens: um evento em Próximos e um lembrete em Hoje.">
 </p>
 
-Um atalho abre a barra por cima de qualquer app. Você escreve do jeito que vier, aperta `Enter` e volta ao que estava fazendo. O Lapso separa o texto em tarefas, eventos, lembretes e notas, e guarda cada um no lugar certo.
+Um atalho abre a barra por cima de qualquer app. Você escreve do jeito que vier, aperta `Enter` e volta ao que estava fazendo. O Lapso separa o texto em tarefas, eventos, lembretes e notas, e guarda cada um no lugar certo. Se colar uma lista, cada linha vira um item.
 
 > [!NOTE]
 > O Lapso está no começo. Já dá para usar, mas ainda não há instalador publicado: por enquanto é preciso [rodar pelo código](#como-rodar).
@@ -135,6 +135,7 @@ Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em te
 | Capturar falando, de qualquer app | `Ctrl+Alt+M` (dá para trocar) |
 | Capturar, dentro do app | `N N` ou `Ctrl+N` |
 | Na barra: salvar, só no Inbox ou fechar | `Enter`, `Ctrl+Enter` ou `Esc` |
+| Na barra: nova linha, ou trazer de volta a última captura | `Shift+Enter`, ou `↑` com a barra vazia |
 | Paleta de comandos e busca | `Ctrl+K` ou `Ctrl+F` |
 | Ver todos os atalhos | `?` ou `Ctrl+/` |
 | Ajustes | `Ctrl+,` |

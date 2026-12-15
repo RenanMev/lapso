@@ -430,7 +430,8 @@ body.capture-body {
 
 .cap-body {
   position: relative;
-  overflow: hidden;
+  overflow: hidden auto;
+  max-height: 340px;
   border-top: 1px solid var(--line);
   padding: 8px;
   display: flex;
