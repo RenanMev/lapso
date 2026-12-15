@@ -1,25 +1,62 @@
 /** Ações sobre itens. Toda ação guarda o estado anterior para o Ctrl+Z. */
 import { TYPE_LABEL, addDays, formatDuration, toHHMM, toISODate, type Area, type Item, type ItemType } from "@lapso/core";
-import { loadByIds, saveCapture, writeItem } from "./db";
+import { getSetting, loadByIds, saveCapture, setCaptureStatus, setSetting, writeItem } from "./db";
 import type { Change } from "./agent";
 import type { DayPlan } from "./plan";
 import { durationOf } from "./views";
 
+/**
+ * Um passo do histórico: o estado de antes dos itens mudados e, numa captura,
+ * o status para onde os itens dela voltam (descartados ao desfazer, abertos ao refazer).
+ */
 interface Snapshot {
   label: string;
   items: Item[];
+  capture?: { id: string; status: "open" | "discarded" };
 }
 
-const undoStack: Snapshot[] = [];
-/** O que foi desfeito, para o Ctrl+Shift+Z. Uma ação nova esvazia. */
-const redoStack: Snapshot[] = [];
-const MAX_UNDO = 50;
-
-function record(snap: Snapshot) {
-  undoStack.push(snap);
-  if (undoStack.length > MAX_UNDO) undoStack.shift();
-  redoStack.length = 0;
+interface History {
+  undo: Snapshot[];
+  /** O que foi desfeito, para o Ctrl+Shift+Z. Uma ação nova esvazia. */
+  redo: Snapshot[];
 }
+
+/** O histórico fica no banco: vale depois de reabrir o app e é o mesmo na barra de captura. */
+const HISTORY_KEY = "history";
+const MAX_UNDO = 20;
+
+async function history(): Promise<History> {
+  try {
+    const h = JSON.parse((await getSetting(HISTORY_KEY)) ?? "") as History;
+    if (Array.isArray(h.undo) && Array.isArray(h.redo)) return h;
+  } catch {
+    // Sem histórico ainda, ou de uma versão antiga: começa vazio.
+  }
+  return { undo: [], redo: [] };
+}
+
+const keep = (h: History) =>
+  setSetting(HISTORY_KEY, JSON.stringify({ undo: h.undo.slice(-MAX_UNDO), redo: h.redo.slice(-MAX_UNDO) }));
+
+// Um passo de cada vez: duas ações seguidas não leem o mesmo histórico.
+let queue: Promise<unknown> = Promise.resolve();
+function serial<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(fn, fn);
+  queue = run.catch(() => {});
+  return run;
+}
+
+const record = (snap: Snapshot) =>
+  serial(async () => {
+    const h = await history();
+    h.undo.push(snap);
+    h.redo = [];
+    await keep(h);
+  });
+
+/** Uma captura feita na barra: desfazer descarta o que ela criou, mesmo depois de a IA refinar os itens. */
+export const recordCapture = (captureId: string, label: string) =>
+  record({ label, items: [], capture: { id: captureId, status: "discarded" } });
 
 /** O item não existe mais com esse id: a IA refinou a captura enquanto ele estava na tela. */
 export class ItemGoneError extends Error {
@@ -32,21 +69,26 @@ async function writeAll(items: Item[]): Promise<void> {
   for (const i of items) if (!(await writeItem({ ...i, userEdited: true }))) throw new ItemGoneError();
 }
 
+/** Grava a mudança e devolve o estado de antes do que foi gravado de fato, mesmo se algo falhar no meio. */
+async function write(items: Item[], change: (i: Item) => Partial<Item>, written: Item[]): Promise<void> {
+  const now = new Date().toISOString();
+  for (const i of items.map((x) => ({ ...x }))) {
+    const next = change(i);
+    // Quem muda o dia ou a hora de uma tarefa solta ela do evento que vinha antes.
+    const free = i.afterId && ("date" in next || "time" in next) ? { afterId: null, moment: null } : {};
+    await writeAll([{ ...i, ...free, ...next, updatedAt: now }]);
+    written.push(i);
+  }
+}
+
 /** Só entra no histórico o que foi gravado de fato. */
 async function mutate(label: string, items: Item[], change: (i: Item) => Partial<Item>): Promise<string> {
-  const before = items.map((i) => ({ ...i }));
-  const now = new Date().toISOString();
   const written: Item[] = [];
   try {
-    for (const i of before) {
-      const next = change(i);
-      // Quem muda o dia ou a hora de uma tarefa solta ela do evento que vinha antes.
-      const free = i.afterId && ("date" in next || "time" in next) ? { afterId: null, moment: null } : {};
-      await writeAll([{ ...i, ...free, ...next, updatedAt: now }]);
-      written.push(i);
-    }
+    await write(items, change, written);
   } finally {
-    if (written.length) record({ label, items: written });
+    // Sem esperar: a fila garante que um Ctrl+Z logo em seguida já encontra este passo.
+    if (written.length) record({ label, items: written }).catch((e) => console.warn("Falha ao guardar o histórico", e));
   }
   return label;
 }
@@ -123,32 +165,40 @@ export async function applyChanges(all: Item[], changes: Change[], raw: string):
   const label = changes.length === 1 ? "Feito pela IA" : `Feito pela IA: ${changes.length} mudanças`;
   const patches = new Map(changes.filter((c) => c.id && Object.keys(c.patch).length).map((c) => [c.id!, c.patch]));
   const items = all.filter((i) => patches.has(i.id));
-  if (items.length) await mutate(label, items, (i) => patches.get(i.id)!);
-  const news = changes.flatMap((c) => (c.create ? [c.create] : []));
-  if (news.length) {
-    const removed = (await saveCapture(raw, news, "skipped")).map((i) => ({ ...i, status: "discarded" as const }));
-    if (items.length) undoStack.at(-1)!.items.push(...removed);
-    else record({ label, items: removed });
+  const written: Item[] = [];
+  let capture: Snapshot["capture"];
+  try {
+    await write(items, (i) => patches.get(i.id)!, written);
+    const news = changes.flatMap((c) => (c.create ? [c.create] : []));
+    if (news.length) capture = { id: (await saveCapture(raw, news, "skipped"))[0]!.captureId, status: "discarded" };
+  } finally {
+    if (written.length || capture) record({ label, items: written, capture }).catch((e) => console.warn("Falha ao guardar o histórico", e));
   }
   return label;
 }
 
-/** Volta os itens ao estado guardado e guarda o de agora na outra pilha. */
-async function swap(from: Snapshot[], to: Snapshot[]): Promise<string | null> {
-  const snap = from.pop();
-  if (!snap) return null;
-  try {
-    const current = await loadByIds(snap.items.map((i) => i.id));
-    await writeAll(snap.items);
-    to.push({ label: snap.label, items: current });
-  } catch (e) {
-    // Falha de gravação: o passo volta pra pilha e dá pra tentar de novo.
-    // Item que sumiu não tem o que restaurar, então o passo é descartado.
-    if (!(e instanceof ItemGoneError)) from.push(snap);
-    throw e;
-  }
-  return snap.label;
-}
+/** Volta ao estado guardado e guarda o de agora na outra pilha. */
+const swap = (from: "undo" | "redo") =>
+  serial(async (): Promise<string | null> => {
+    const h = await history();
+    const to = from === "undo" ? "redo" : "undo";
+    const snap = h[from].pop();
+    if (!snap) return null;
+    try {
+      const current = await loadByIds(snap.items.map((i) => i.id));
+      await writeAll(snap.items);
+      if (snap.capture) await setCaptureStatus(snap.capture.id, snap.capture.status);
+      const capture = snap.capture && { id: snap.capture.id, status: snap.capture.status === "open" ? "discarded" : "open" } as const;
+      h[to].push({ label: snap.label, items: current, capture });
+    } catch (e) {
+      // Falha de gravação: o passo fica na pilha e dá pra tentar de novo.
+      // Item que sumiu não tem o que restaurar, então o passo é descartado.
+      if (e instanceof ItemGoneError) await keep(h);
+      throw e;
+    }
+    await keep(h);
+    return snap.label;
+  });
 
-export const undo = () => swap(undoStack, redoStack);
-export const redo = () => swap(redoStack, undoStack);
+export const undo = () => swap("undo");
+export const redo = () => swap("redo");

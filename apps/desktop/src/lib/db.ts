@@ -180,6 +180,15 @@ export async function writeItem(item: Item): Promise<boolean> {
   return result.rowsAffected > 0;
 }
 
+/** Desfaz (descarta) ou refaz (reabre) o que uma captura criou. */
+export async function setCaptureStatus(captureId: string, status: "open" | "discarded"): Promise<void> {
+  await (await db()).execute(
+    `UPDATE items SET status = $2, updated_at = $3, user_edited = 1
+     WHERE capture_id = $1 AND status = $4`,
+    [captureId, status, new Date().toISOString(), status === "open" ? "discarded" : "open"],
+  );
+}
+
 /** Soma tempo de foco. Fica fora do desfazer: o tempo passou de qualquer jeito. */
 export async function addSpent(id: string, sec: number): Promise<void> {
   await (await db()).execute(`UPDATE items SET spent_sec = spent_sec + $2 WHERE id = $1`, [id, sec]);
