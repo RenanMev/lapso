@@ -38,6 +38,7 @@ Siga [Como rodar](README.md#como-rodar). Não precisa de nenhuma chave para trab
 | Barra de captura | `apps/desktop/src/capture` |
 | Banco, ações e desfazer | `apps/desktop/src/lib` |
 | Janelas, bandeja e atalho global | `apps/desktop/src-tauri/src` |
+| Exportar e importar | `apps/desktop/src-tauri/src/backup.rs` |
 | IAs disponíveis e o que pedimos a elas | `packages/core/src/ai.ts` |
 | Tela de escolha da IA | `apps/desktop/src/app/AiSettings.tsx` |
 | Testes das telas | `apps/desktop/e2e` |
@@ -52,7 +53,7 @@ pnpm e2e
 
 O `pnpm e2e` abre as telas em um navegador invisível, com banco, IA e microfone simulados. Na primeira vez, ele baixa o navegador (uns 120 MB). Os testes ficam em `apps/desktop/e2e`, e cada PR roda todos sozinho.
 
-Ele não cobre atalho global, bandeja, notificação nem microfone de verdade: se mexeu nisso, teste no app.
+Ele não cobre atalho global, bandeja, janela de escolher arquivo, notificação nem microfone de verdade: se mexeu nisso, teste no app.
 
 Se mexeu em Rust, rode também:
 

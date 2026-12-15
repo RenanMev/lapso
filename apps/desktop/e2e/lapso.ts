@@ -19,6 +19,8 @@ class Lapso {
   };
   transcript: Answer = { status: 200, body: JSON.stringify({ text: "" }) };
   clipboard = "";
+  /** As respostas do Rust ao exportar e importar. Um texto é um erro. */
+  backup: { saved: number | null; read: object | string | null; imported: object | string } = { saved: null, read: null, imported: {} };
   private readonly db = new DatabaseSync(":memory:");
 
   constructor() {
@@ -92,6 +94,14 @@ class Lapso {
         return null;
       case "plugin:opener|open_url":
         return null;
+      case "export_items":
+        return this.backup.saved;
+      case "read_backup":
+        if (typeof this.backup.read === "string") throw this.backup.read;
+        return this.backup.read;
+      case "import_backup":
+        if (typeof this.backup.imported === "string") throw this.backup.imported;
+        return this.backup.imported;
       case "ai_key_hint":
         return this.keys.has(args.url) ? `${this.keys.get(args.url)!.slice(0, 6)}****` : null;
       case "set_ai_key":

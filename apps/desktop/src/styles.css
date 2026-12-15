@@ -2709,6 +2709,16 @@ body.capture-body {
   color: var(--danger);
 }
 
+/* Deixa livre a altura da barra de Salvar, que fica presa embaixo. */
+.data {
+  scroll-margin-bottom: 72px;
+}
+
+.data [role="status"]:not(:empty) {
+  margin-top: 4px;
+  font-size: 13px;
+}
+
 .check-field {
   display: flex;
   gap: 8px;
@@ -2773,11 +2783,11 @@ body.capture-body {
   gap: 6px;
 }
 
-.choices .btn {
+.choices .btn:not(.primary) {
   background: rgba(255, 255, 255, 0.06);
 }
 
-.choices .btn[aria-pressed="true"] {
+.choices .btn[aria-pressed="true"]:not(.primary) {
   color: #0b0b0d;
   background: var(--text);
 }

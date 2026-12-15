@@ -37,6 +37,7 @@ test("com texto marcado, o Ctrl+C é o do sistema e a seleção não pula de ite
 test("editando o título, Ctrl+C e Ctrl+V ficam com o campo", async ({ open, lapso }) => {
   lapso.add({ title: "Comprar ração", date: TODAY });
   const page = await open();
+  await expect(page.getByRole("option")).toHaveCount(1);
   await page.keyboard.press("e");
   const field = page.getByRole("textbox", { name: "Título" });
   await expect(field).toBeFocused();

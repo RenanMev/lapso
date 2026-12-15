@@ -127,6 +127,19 @@ Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em te
 - **O microfone só liga quando você pede**, e desliga se a barra fechar ou perder o foco. Ao terminar, o áudio vai para o serviço que você escolheu e some do Lapso quando você salva ou fecha a barra. Ele nunca é gravado em disco.
 - A chave da IA fica no cofre de senhas do sistema.
 
+## Guardar uma cópia ou trocar de computador
+
+Em Ajustes, **Seus dados**, aperte **Exportar** e escolha onde salvar. O arquivo leva todos os itens: abertos, concluídos, descartados, notas e Inbox. Ele não tem senha, então guarde em um lugar seguro.
+
+No outro computador, aperte **Importar** e escolha o arquivo. O Lapso mostra o que vai mudar antes de gravar e junta os itens aos que já estão lá:
+
+- O que só existe no arquivo entra, e o que só existe no computador fica. Nada é apagado.
+- Se um item está nos dois, vale o que mudou por último.
+- O que esperava a IA entra como está e não é enviado a ela.
+- Depois de importar, o `Ctrl+Z` não volta ao que veio antes.
+
+Ficam de fora os ajustes, o histórico do `Ctrl+Z` e as chaves de IA. Funciona sem internet.
+
 ## Atalhos
 
 | Ação | Atalho |
