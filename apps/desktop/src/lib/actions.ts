@@ -12,7 +12,8 @@ import { durationOf } from "./views";
 interface Snapshot {
   label: string;
   items: Item[];
-  capture?: { id: string; status: "open" | "discarded" };
+  /** `id` é uma lista quando cada linha colada virou uma captura. */
+  capture?: { id: string | string[]; status: "open" | "discarded" };
 }
 
 interface History {
@@ -55,8 +56,8 @@ const record = (snap: Snapshot) =>
   });
 
 /** Uma captura feita na barra: desfazer descarta o que ela criou, mesmo depois de a IA refinar os itens. */
-export const recordCapture = (captureId: string, label: string) =>
-  record({ label, items: [], capture: { id: captureId, status: "discarded" } });
+export const recordCapture = (id: string | string[], label: string) =>
+  record({ label, items: [], capture: { id, status: "discarded" } });
 
 /** O item não existe mais com esse id: a IA refinou a captura enquanto ele estava na tela. */
 export class ItemGoneError extends Error {
@@ -187,7 +188,7 @@ const swap = (from: "undo" | "redo") =>
     try {
       const current = await loadByIds(snap.items.map((i) => i.id));
       await writeAll(snap.items);
-      if (snap.capture) await setCaptureStatus(snap.capture.id, snap.capture.status);
+      if (snap.capture) await setCaptureStatus([snap.capture.id].flat(), snap.capture.status);
       const capture = snap.capture && { id: snap.capture.id, status: snap.capture.status === "open" ? "discarded" : "open" } as const;
       h[to].push({ label: snap.label, items: current, capture });
     } catch (e) {

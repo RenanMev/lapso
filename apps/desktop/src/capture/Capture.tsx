@@ -14,6 +14,7 @@ import {
   needsAi,
   noticeAt,
   parse,
+  splitLines,
   toHHMM,
   toISODate,
   type ParsedItem,
@@ -23,7 +24,7 @@ import { Icon } from "../app/Icon";
 import { conversation, isAsk, type Change } from "../lib/agent";
 import { classifyRemote, explainAi, getTextAis, logAiUse, type AiConfig, type AiUse } from "../lib/ai";
 import { recordCapture, undo } from "../lib/actions";
-import { getSetting, notifyChanged, saveCapture, saveRawToInbox } from "../lib/db";
+import { getSetting, notifyChanged, saveCaptures, saveRawToInbox, type NewCapture } from "../lib/db";
 import { toAccelerator } from "../lib/shortcut";
 import { Clock } from "./Clock";
 import { Wave } from "./Wave";
@@ -113,6 +114,10 @@ export function Capture() {
   const [chatError, setChatError] = useState<string | null>(null);
   const ask = useRef(conversation());
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const textRef = useRef(text);
+  textRef.current = text;
+  /** O que havia na barra quando ela fechou, para o ↑ trazer de volta. */
+  const lastText = useRef("");
   const panelRef = useRef<HTMLDivElement>(null);
   const savingRef = useRef(false);
   const generationRef = useRef(0);
@@ -122,7 +127,7 @@ export function Capture() {
 
   const voice = useVoice((said) => {
     setSpoken(true);
-    setText((t) => [t.trim(), said].filter(Boolean).join(" "));
+    setText((t) => [t.trim(), said.replace(/\s*\n\s*/g, " ")].filter(Boolean).join(" "));
     const input = inputRef.current;
     input?.focus();
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -133,11 +138,14 @@ export function Capture() {
 
   const trimmed = text.trim();
   const today = toISODate(new Date());
-  const local = useMemo(() => (trimmed ? parse(trimmed) : []), [trimmed, today]);
+  const lines = useMemo(() => splitLines(text).map((raw) => ({ raw, parsed: parse(raw) })), [text, today]);
+  const local = useMemo(() => lines.flatMap((l) => l.parsed), [lines]);
+  const list = lines.length > 1;
   const aiFresh = ai !== null && ai.text === trimmed && ai.day === today;
   const preview = aiFresh ? ai.items : local;
-  const asking = chat && ais.length > 0 && !chatError && (talk !== null || isAsk(trimmed));
-  const askAi = !asking && ais.length > 0 && needsAi(trimmed, local);
+  const asking = chat && ais.length > 0 && !chatError && (talk !== null || (!list && isAsk(trimmed)));
+  // Numa lista, a IA refina cada linha depois de salvar, pela fila.
+  const askAi = !asking && !list && ais.length > 0 && needsAi(trimmed, local);
   const waiting = spoken && askAi && !aiFresh;
 
   const invalidate = useCallback(() => {
@@ -150,6 +158,7 @@ export function Capture() {
   const reset = useCallback(() => {
     invalidate();
     cancelVoice();
+    if (textRef.current.trim()) lastText.current = textRef.current;
     setText("");
     setSaved(null);
     setSaveError(false);
@@ -282,11 +291,14 @@ export function Capture() {
       let confirmation: Saved = { title: "Salvo no Inbox", when: "", detail: "· sem IA", more: 0 };
       try {
         if (useAi && preview.length > 0) {
-          const items = await saveCapture(trimmed, preview, aiFresh ? "done" : askAi ? "pending" : "skipped");
+          const captures: NewCapture[] = list
+            ? lines.map((l) => ({ ...l, aiStatus: ais.length && needsAi(l.raw, l.parsed) ? "pending" : "skipped" }))
+            : [{ raw: trimmed, parsed: preview, aiStatus: aiFresh ? "done" : askAi ? "pending" : "skipped" }];
+          const items = await saveCaptures(captures);
           if (!items.length) throw new Error("Nenhum item foi salvo");
-          recordCapture(items[0]!.captureId, items.length === 1 ? "Capturado" : `Capturados ${items.length} itens`).catch((e) => console.warn("Falha ao guardar o histórico", e));
+          recordCapture([...new Set(items.map((i) => i.captureId))], items.length === 1 ? "Capturado" : `Capturados ${items.length} itens`).catch((e) => console.warn("Falha ao guardar o histórico", e));
           if (aiFresh) void logAiUse(ai.use);
-          else if (ais.length && !askAi) void logAiUse({ text: trimmed, model: "", failed: [] });
+          else if (ais.length && !askAi && !list) void logAiUse({ text: trimmed, model: "", failed: [] });
           const first = preview[0]!;
           confirmation = {
             title: first.title,
@@ -313,7 +325,7 @@ export function Capture() {
       setSaved(confirmation);
       closeLater(CONFIRM_SAVED_MS);
     },
-    [trimmed, preview, today, ai, ais, aiFresh, askAi, closeLater],
+    [trimmed, lines, list, preview, today, ai, ais, aiFresh, askAi, closeLater],
   );
 
   /** Desfaz a captura que acabou de ser salva, pela barra ou com Ctrl+Z. */
@@ -394,7 +406,10 @@ export function Capture() {
     } else if (toAccelerator(e) === voice.shortcut) {
       e.preventDefault();
       onVoice.current();
-    } else if (e.key === "Enter" && e.target === inputRef.current) {
+    } else if (e.key === "ArrowUp" && e.target === inputRef.current && !text && !talk && voice.phase === "idle" && lastText.current) {
+      e.preventDefault();
+      setText(lastText.current);
+    } else if (e.key === "Enter" && !e.shiftKey && e.target === inputRef.current) {
       e.preventDefault();
       if (voice.phase === "recording") voice.toggle();
       else if (voice.phase !== "idle" || thinking) return;
@@ -405,7 +420,7 @@ export function Capture() {
 
   const recording = voice.phase === "recording";
   const transcribing = voice.phase === "transcribing";
-  const analysing = (ais.length > 0 && preview.length > 0) || asking;
+  const analysing = (ais.length > 0 && preview.length > 0) || asking || list;
 
   return (
     <div className="capture">
@@ -449,7 +464,7 @@ export function Capture() {
                 readOnly={saving}
                 onChange={(e) => {
                   if (savingRef.current) return;
-                  setText(e.target.value.replace(/\s*\n\s*/g, " "));
+                  setText(e.target.value);
                   setChatError(null);
                   setSpoken(false);
                 }}
@@ -543,6 +558,8 @@ export function Capture() {
                       <>
                         <Icon name="check" /> Organizado pela IA
                       </>
+                    ) : list ? (
+                      `${lines.length} linhas, ${local.length} itens`
                     ) : null}
                   </span>
                   {recording && voice.live && <Clock />}
@@ -565,7 +582,9 @@ export function Capture() {
                               ? []
                               : asking
                                 ? [["Enter", "pedir"], ["Ctrl Enter", "só anotar"]]
-                                : [["Enter", "salvar"], ["Ctrl Enter", "só anotar"]]
+                                : list
+                                  ? [["Enter", `salvar os ${local.length}`], ["Shift Enter", "nova linha"], ["Ctrl Enter", "só anotar"]]
+                                  : [["Enter", "salvar"], ["Ctrl Enter", "só anotar"]]
                     }
                   />
                 </div>

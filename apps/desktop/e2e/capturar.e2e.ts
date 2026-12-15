@@ -146,3 +146,60 @@ test("'daq 15 min' mostra a hora em que começa", async ({ open, lapso }) => {
   await expect.poll(() => lapso.called("hide_capture").length).toBe(1);
   expect(lapso.called("ai_request")).toEqual([]);
 });
+
+const LIST = "- comprar pão\n\n- pagar o boleto sexta\n- dentista amanhã 10h";
+
+test("colar uma lista cria um item por linha, e um Ctrl+Z desfaz tudo", async ({ open, lapso }) => {
+  const main = await open();
+  const bar = await open("capture");
+  await bar.getByLabel("Capturar").fill(LIST);
+  await expect(bar.locator(".card")).toHaveCount(3);
+  await expect(bar.getByText("3 linhas, 3 itens")).toBeVisible();
+  await bar.keyboard.press("Enter");
+
+  const items = () => lapso.query("SELECT raw, title, date, time, in_inbox, ai_status FROM items ORDER BY rowid");
+  await expect.poll(items).toEqual([
+    { raw: "comprar pão", title: "Comprar pão", date: null, time: null, in_inbox: 1, ai_status: "skipped" },
+    { raw: "pagar o boleto sexta", title: "Pagar o boleto", date: "2026-12-11", time: null, in_inbox: 0, ai_status: "skipped" },
+    { raw: "dentista amanhã 10h", title: "Dentista", date: "2026-12-11", time: "10:00", in_inbox: 0, ai_status: "skipped" },
+  ]);
+
+  await expect.poll(() => lapso.settings().history).toContain("Capturados 3 itens");
+  const status = () => lapso.query("SELECT DISTINCT status FROM items");
+  await main.keyboard.press("Control+z");
+  await expect.poll(status).toEqual([{ status: "discarded" }]);
+  await main.keyboard.press("Control+Shift+z");
+  await expect.poll(status).toEqual([{ status: "open" }]);
+});
+
+test("com a IA ligada, só a linha duvidosa da lista vai para a fila", async ({ open, lapso }) => {
+  lapso.set(AI);
+  const bar = await open("capture");
+  await bar.getByLabel("Capturar").fill("comprar pão\nrelatório da Ana, segunda não, terça");
+  await expect(bar.locator(".card")).toHaveCount(2);
+  await bar.keyboard.press("Enter");
+  await expect.poll(() => lapso.query("SELECT raw, ai_status FROM items ORDER BY rowid")).toEqual([
+    { raw: "comprar pão", ai_status: "skipped" },
+    { raw: "relatório da Ana, segunda não, terça", ai_status: "pending" },
+  ]);
+});
+
+test("Shift+Enter quebra a linha, e Ctrl+Enter guarda a lista num item só", async ({ open, lapso }) => {
+  const bar = await open("capture");
+  await bar.getByLabel("Capturar").fill("comprar pão");
+  await bar.keyboard.press("Shift+Enter");
+  await bar.keyboard.type("ligar pro banco");
+  await expect(bar.locator(".card")).toHaveCount(2);
+  await bar.keyboard.press("Control+Enter");
+  await expect.poll(() => lapso.query("SELECT title, in_inbox FROM items")).toEqual([{ title: "comprar pão ligar pro banco", in_inbox: 1 }]);
+});
+
+test("↑ com a barra vazia traz de volta o que foi fechado", async ({ open }) => {
+  const bar = await open("capture");
+  const input = bar.getByLabel("Capturar");
+  await input.fill(LIST);
+  await bar.keyboard.press("Escape");
+  await expect(input).toHaveValue("");
+  await bar.keyboard.press("ArrowUp");
+  await expect(input).toHaveValue(LIST);
+});

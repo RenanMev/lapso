@@ -143,6 +143,13 @@ const SPLIT_RE = new RegExp(
   "g",
 );
 
+/** Marcador de lista no começo da linha: "-", "*", "•", "1.", "[ ]", "- [x]". */
+const BULLET = /^\s*(?:(?:[-–—*•]+|\d{1,3}[.)])(?:\s+|$))?(?:\[[ xX]?\](?:\s+|$))?/;
+
+/** As linhas de uma lista, sem marcadores e sem as vazias. */
+export const splitLines = (text: string): string[] =>
+  text.split(/\r?\n/).map((line) => line.replace(BULLET, "").trim()).filter(Boolean);
+
 export function splitSegments(text: string): string[] {
   const norm = normalize(text);
   const parts: string[] = [];

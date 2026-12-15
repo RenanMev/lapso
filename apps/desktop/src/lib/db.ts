@@ -133,11 +133,21 @@ function newItem(captureId: string, raw: string, p: ParsedItem, aiStatus: AiStat
   };
 }
 
-/** Grava uma captura na hora, antes de qualquer rede. */
-export async function saveCapture(raw: string, parsed: ParsedItem[], aiStatus: AiStatus): Promise<Item[]> {
-  const captureId = crypto.randomUUID();
+export interface NewCapture {
+  raw: string;
+  parsed: ParsedItem[];
+  aiStatus: AiStatus;
+}
+
+export const saveCapture = (raw: string, parsed: ParsedItem[], aiStatus: AiStatus) => saveCaptures([{ raw, parsed, aiStatus }]);
+
+/** Grava na hora, antes de qualquer rede. Ou grava todas as capturas, ou nenhuma. */
+export async function saveCaptures(captures: NewCapture[]): Promise<Item[]> {
   const now = new Date().toISOString();
-  const items = parsed.map((p) => newItem(captureId, raw, p, aiStatus, now));
+  const items = captures.flatMap(({ raw, parsed, aiStatus }) => {
+    const captureId = crypto.randomUUID();
+    return parsed.map((p) => newItem(captureId, raw, p, aiStatus, now));
+  });
   // Um único INSERT é atômico no SQLite, inclusive quando alguma linha falha.
   await (await db()).execute(
     `${INSERT_ITEMS}
@@ -155,7 +165,7 @@ export async function saveCapture(raw: string, parsed: ParsedItem[], aiStatus: A
 export async function saveRawToInbox(raw: string): Promise<Item> {
   const [item] = await saveCapture(
     raw,
-    [{ type: "task", title: raw.trim(), date: null, time: null, durationMin: null, moment: null, leadMin: null, area: null, confidence: 0 }],
+    [{ type: "task", title: raw.trim().replace(/\s*\n\s*/g, " "), date: null, time: null, durationMin: null, moment: null, leadMin: null, area: null, confidence: 0 }],
     "skipped",
   );
   return item!;
@@ -180,12 +190,12 @@ export async function writeItem(item: Item): Promise<boolean> {
   return result.rowsAffected > 0;
 }
 
-/** Desfaz (descarta) ou refaz (reabre) o que uma captura criou. */
-export async function setCaptureStatus(captureId: string, status: "open" | "discarded"): Promise<void> {
+/** Desfaz (descarta) ou refaz (reabre) o que as capturas criaram. */
+export async function setCaptureStatus(captureIds: string[], status: "open" | "discarded"): Promise<void> {
   await (await db()).execute(
     `UPDATE items SET status = $2, updated_at = $3, user_edited = 1
-     WHERE capture_id = $1 AND status = $4`,
-    [captureId, status, new Date().toISOString(), status === "open" ? "discarded" : "open"],
+     WHERE capture_id IN (SELECT value FROM json_each($1)) AND status = $4`,
+    [JSON.stringify(captureIds), status, new Date().toISOString(), status === "open" ? "discarded" : "open"],
   );
 }
 

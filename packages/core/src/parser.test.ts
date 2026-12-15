@@ -1,10 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { needsAi } from "./needsAi";
-import { parse, splitSegments } from "./parser";
+import { parse, splitLines, splitSegments } from "./parser";
 import { destinationFor } from "./route";
 
 // Terça-feira, 8 de dezembro de 2026, 14:30.
 const now = new Date(2026, 11, 8, 14, 30);
+describe("splitLines", () => {
+  it("tira marcadores e linhas vazias", () => {
+    expect(splitLines("- comprar pão\r\n\n* [ ] pagar o boleto\n• dentista\n1. ligar\n2) ler\n[x] lavar\n-\n   ")).toEqual([
+      "comprar pão", "pagar o boleto", "dentista", "ligar", "ler", "lavar",
+    ]);
+  });
+
+  it.each(["10h dentista", "1.5 kg de carne", "-5 graus amanhã", "comprar pão - integral"])("não mexe em: %s", (text) => {
+    expect(splitLines(text)).toEqual([text]);
+  });
+});
+
 const one = (text: string) => {
   const items = parse(text, { now });
   expect(items).toHaveLength(1);
