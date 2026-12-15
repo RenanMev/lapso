@@ -2,7 +2,7 @@
  * Todos os atalhos da janela principal, num lugar só. A tela de atalhos (`?`),
  * a paleta, a barra lateral e o registro no `tinykeys` leem daqui.
  */
-export const SHORTCUT_GROUPS = ["Geral", "Na captura", "Na busca", "Ir para", "Lista", "Item", "Inbox"] as const;
+export const SHORTCUT_GROUPS = ["Geral", "Na captura", "Na busca", "Na bandeja", "Ir para", "Lista", "Item", "Inbox"] as const;
 export type ShortcutGroup = (typeof SHORTCUT_GROUPS)[number];
 
 export interface Shortcut {
@@ -31,6 +31,10 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "search-menu", label: "Mais ações do resultado", group: "Na busca", keys: "Tab" },
   { id: "search-filter", label: "Tudo, abertos, concluídos, notas", group: "Na busca", keys: "Alt 1 a 4" },
   { id: "search-discarded", label: "Incluir descartados, em Concluídos", group: "Na busca", keys: "Alt 5" },
+
+  { id: "tray-move", label: "Descer ou subir", group: "Na bandeja", keys: "J · K" },
+  { id: "tray-done", label: "Concluir", group: "Na bandeja", keys: "X" },
+  { id: "tray-open", label: "Abrir no Lapso", group: "Na bandeja", keys: "↵" },
 
   { id: "go-today", label: "Hoje", group: "Ir para", keys: "G H", bind: ["g h"] },
   { id: "go-inbox", label: "Inbox", group: "Ir para", keys: "G I", bind: ["g i"] },

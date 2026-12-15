@@ -43,3 +43,78 @@ test("o tempo até o próximo item anda com o painel aberto", async ({ open, lap
   await page.clock.fastForward("05:00:00");
   await expect(rows).toHaveText(["Regar as plantas"]);
 });
+
+test("concluir pela bandeja atualiza a janela principal, e dá para desfazer", async ({ open, lapso }) => {
+  lapso.add({ title: "Regar as plantas", date: TODAY, time: "16:00" });
+  lapso.add({ title: "Responder o e-mail", date: TODAY, time: "17:00" });
+  const main = await open();
+  const page = await open("tray");
+  const rows = page.getByRole("listitem");
+  const status = () => lapso.query("SELECT status FROM items ORDER BY time").map((r) => r.status);
+  await expect(rows).toHaveCount(2);
+  await expect(main.getByRole("option")).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Concluir Regar as plantas" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(main.getByRole("option")).toHaveCount(1);
+  expect(lapso.called("show_main")).toEqual([]);
+
+  await page.getByRole("button", { name: "Desfazer" }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(main.getByRole("option")).toHaveCount(2);
+  await expect(page.getByRole("status")).toHaveText("Desfeito");
+
+  // Dois X seguidos valem para dois itens, e o Ctrl+Z traz o último de volta.
+  await page.keyboard.press("k");
+  await page.keyboard.press("x");
+  await page.keyboard.press("x");
+  await expect.poll(status).toEqual(["done", "done"]);
+  await expect(page.getByText("Nada mais pra hoje.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Desfazer" })).toBeVisible();
+  await page.keyboard.press("Control+z");
+  await expect.poll(status).toEqual(["done", "open"]);
+});
+
+test("clicar num item abre ele em Hoje, e o Inbox é um link", async ({ open, lapso }) => {
+  lapso.add({ title: "Regar as plantas", date: TODAY, time: "16:00" });
+  lapso.add({ title: "Call com o cliente", type: "event", date: TODAY, time: "16:30" });
+  lapso.add({ title: "Ver o seguro", in_inbox: 1 });
+  const main = await open();
+  const page = await open("tray");
+  const selected = main.getByRole("option", { selected: true });
+  await expect(selected).toContainText("Regar as plantas");
+  await page.getByText("1 no Inbox esperando você").click();
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText(/Inbox/);
+
+  await page.getByText("Call com o cliente").click();
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText(/Hoje/);
+  await expect(selected).toContainText("Call com o cliente");
+  expect(lapso.called("show_main")).toHaveLength(2);
+});
+
+test("na bandeja, J e K andam, Enter abre, e marcar o texto não abre", async ({ open, lapso }) => {
+  lapso.add({ title: "Regar as plantas", date: TODAY, time: "16:00" });
+  lapso.add({ title: "Call com o cliente", type: "event", date: TODAY, time: "16:30" });
+  const main = await open();
+  const page = await open("tray");
+  const current = page.locator("li[aria-current]");
+  await expect(current).toContainText("Regar as plantas");
+  await page.keyboard.press("j");
+  await page.keyboard.press("j");
+  await expect(current).toContainText("Call com o cliente");
+  await page.keyboard.press("k");
+  await expect(current).toContainText("Regar as plantas");
+  await page.keyboard.press("j");
+
+  const box = (await page.getByText("Call com o cliente").boundingBox())!;
+  await page.mouse.move(box.x + 1, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 70, box.y + box.height / 2, { steps: 4 });
+  await page.mouse.up();
+  expect(await page.evaluate(() => getSelection()!.toString())).not.toBe("");
+  expect(lapso.called("show_main")).toEqual([]);
+
+  await page.keyboard.press("Enter");
+  await expect(main.getByRole("option", { selected: true })).toContainText("Call com o cliente");
+  expect(lapso.called("show_main")).toHaveLength(1);
+});

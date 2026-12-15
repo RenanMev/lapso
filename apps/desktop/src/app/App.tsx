@@ -267,9 +267,13 @@ export function App() {
     [goTo],
   );
 
-  // O que a pessoa escolheu numa notificação.
+  // O que a pessoa escolheu numa notificação ou no painel da bandeja.
   useEffect(() => {
     const un = listen<{ action: string; item: string | null }>("notice", async ({ payload }) => {
+      if (payload.action === "inbox") {
+        setArea(null);
+        return goTo("inbox");
+      }
       const item = (await loadItems()).find((i) => i.id === payload.item && i.status === "open");
       if (payload.action === "open") return item ? showItem(item) : goTo("today");
       const change = { done: actions.toggleDone, snooze: actions.snooze, tomorrow: actions.deferToTomorrow }[payload.action];

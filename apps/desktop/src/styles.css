@@ -1705,8 +1705,23 @@ body.capture-body {
   min-height: 38px;
 }
 
-.tray .r:not(.sel):hover {
-  background: none;
+.tray .r {
+  cursor: pointer;
+}
+
+.tray .r:not(:has(.end)):hover::after {
+  content: "abrir ›";
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.tray footer button {
+  color: var(--muted);
+  border-radius: 4px;
+}
+
+.tray footer button:hover {
+  color: var(--text);
 }
 
 .tray .end {
