@@ -1,9 +1,9 @@
 /** Ações sobre itens. Toda ação guarda o estado anterior para o Ctrl+Z. */
-import { TYPE_LABEL, addDays, formatDuration, toHHMM, toISODate, type Area, type Item, type ItemType } from "@lapso/core";
+import { TYPE_LABEL, addDays, formatDuration, fromISODate, toHHMM, toISODate, type Area, type Item, type ItemType } from "@lapso/core";
 import { getSetting, loadByIds, saveCapture, setCaptureStatus, setSetting, writeItem } from "./db";
 import type { Change } from "./agent";
 import type { DayPlan } from "./plan";
-import { durationOf } from "./views";
+import { dayName, durationOf } from "./views";
 
 /**
  * Um passo do histórico: o estado de antes dos itens mudados e, numa captura,
@@ -120,6 +120,27 @@ export const snooze = (i: Target) => {
 
 export const deferTo = (date: string) => (i: Target) =>
   mutate("Adiado", "adiados", i, () => ({ date, inInbox: false, userEdited: true }));
+
+/** Arrastar para outro dia: a hora continua. */
+export const moveToDay = (date: string) => (i: Target) =>
+  mutate(`Movido para ${dayName(date, today())}`, `movidos para ${dayName(date, today())}`, i, () => ({ date, inInbox: false }));
+
+/** Arrastar para um horário de hoje. */
+export const moveToTime = (time: string) => (i: Target) =>
+  mutate(`Movido para ${time}`, `movidos para ${time}`, i, () => ({ date: today(), time, moment: null, inInbox: false }));
+
+/** O dia ao lado; o que está atrasado ou sem dia conta a partir de hoje. `null` quando seria antes de hoje. */
+export function dayBeside(i: Item, delta: 1 | -1): string | null {
+  const from = i.date && i.date > today() ? i.date : today();
+  const date = toISODate(addDays(fromISODate(from), delta));
+  return date < today() ? null : date;
+}
+
+export const shiftDay = (delta: 1 | -1) => (target: Target) => {
+  const items = [target].flat().filter((i) => dayBeside(i, delta));
+  const day = items[0] && dayName(dayBeside(items[0], delta)!, today());
+  return mutate(`Movido para ${day}`, `movidos para o dia ${delta > 0 ? "seguinte" : "anterior"}`, items, (i) => ({ date: dayBeside(i, delta)!, inInbox: false }));
+};
 
 export const bringToToday = (i: Target) =>
   mutate("Trazido pra hoje", "trazidos pra hoje", i, (x) => ({

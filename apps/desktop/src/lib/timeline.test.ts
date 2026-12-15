@@ -1,6 +1,6 @@
 import type { Item } from "@lapso/core";
 import { expect, it } from "vitest";
-import { timeline } from "./timeline";
+import { HOUR, startAt, timeline } from "./timeline";
 
 const at = (hour: number, minute = 0) => new Date(2026, 11, 10, hour, minute);
 
@@ -29,6 +29,14 @@ const item = (id: string, time: string, durationMin: number | null = null): Item
 });
 
 const lanes = (items: Item[]) => timeline(items, at(8)).blocks.map((b) => `${b.item.id} ${b.lane + 1}/${b.lanes}`);
+
+it("a hora de soltar anda de 15 em 15 minutos e fica dentro do dia", () => {
+  expect(startAt(0, 13 * 60)).toBe("13:00");
+  expect(startAt(HOUR * 1.3, 13 * 60)).toBe("14:15");
+  expect(startAt(HOUR * 2, 13 * 60, 30)).toBe("14:30");
+  expect(startAt(-500, 0)).toBe("00:00");
+  expect(startAt(HOUR * 4, 21 * 60)).toBe("23:45");
+});
 
 it("itens no mesmo horário ficam lado a lado", () => {
   expect(lanes([item("a", "10:00"), item("b", "10:00"), item("c", "10:30"), item("d", "11:30")])).toEqual([
