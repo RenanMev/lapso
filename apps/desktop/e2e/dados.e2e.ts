@@ -1,14 +1,8 @@
-import type { Page } from "@playwright/test";
-import { expect, test, TODAY } from "./lapso";
-
-async function settings(page: Page) {
-  await page.keyboard.press("Control+,");
-  return page.getByRole("dialog", { name: "Ajustes" }).getByRole("group", { name: "Seus dados" });
-}
+import { expect, settings, test, TODAY } from "./lapso";
 
 test("exportar sugere o nome com a data, conta os itens, e cancelar não mostra nada", async ({ open, lapso }) => {
-  const page = await open();
-  const data = await settings(page);
+  const page = await settings(open, "Seus dados");
+  const data = page.getByRole("tabpanel");
   await data.getByRole("button", { name: "Exportar" }).click();
   await expect.poll(() => lapso.called("export_items").map((c) => c.args.name)).toEqual([`lapso-backup-${TODAY}.json`]);
   await expect(data.getByRole("status")).toBeEmpty();
@@ -20,20 +14,17 @@ test("exportar sugere o nome com a data, conta os itens, e cancelar não mostra 
 });
 
 test("importar mostra o resumo, espera a confirmação e atualiza a lista, tudo pelo teclado", async ({ open, lapso }) => {
-  const page = await open();
-  const data = await settings(page);
+  const page = await settings(open, "Seus dados");
+  const data = page.getByRole("tabpanel");
   lapso.backup.read = { added: 120, updated: 8, same: 30 };
   lapso.backup.imported = { added: 1, updated: 8, same: 30 };
+  await page.setViewportSize({ width: 720, height: 480 });
   await data.getByRole("button", { name: "Importar" }).focus();
   await page.keyboard.press("Enter");
   await expect(data.getByRole("status")).toHaveText("120 itens novos, 8 atualizados, 30 sem mudança.");
   const join = data.getByRole("button", { name: "Juntar aos meus itens" });
   await expect(join).toBeFocused();
-  // Inteiro à vista, e não atrás da barra de Salvar.
-  await join.click({ trial: true, timeout: 2000 });
-  const bar = (await page.locator(".dialog-actions").boundingBox())!;
-  const button = (await join.boundingBox())!;
-  expect(button.y + button.height).toBeLessThanOrEqual(bar.y);
+  await expect(join).toBeInViewport({ ratio: 1 });
   expect(lapso.called("import_backup")).toEqual([]);
 
   await page.keyboard.press("Tab");
@@ -52,8 +43,8 @@ test("importar mostra o resumo, espera a confirmação e atualiza a lista, tudo 
 });
 
 test("sem novidade não pede confirmação, e um erro não deixa nada pendente", async ({ open, lapso }) => {
-  const page = await open();
-  const data = await settings(page);
+  const page = await settings(open, "Seus dados");
+  const data = page.getByRole("tabpanel");
   const pick = () => data.getByRole("button", { name: "Importar" }).click();
   lapso.backup.read = { added: 0, updated: 0, same: 30 };
   await pick();

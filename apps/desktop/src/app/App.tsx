@@ -278,6 +278,8 @@ export function App() {
   // O que a pessoa escolheu numa notificação ou no painel da bandeja.
   useEffect(() => {
     const un = listen<{ action: string; item: string | null }>("notice", async ({ payload }) => {
+      // Os Ajustes cobrem a janela: o que a pessoa pediu para ver fica atrás deles.
+      if (payload.action === "inbox" || payload.action === "open") setSettingsOpen(false);
       if (payload.action === "inbox") {
         setArea(null);
         return goTo("inbox");

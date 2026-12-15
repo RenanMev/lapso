@@ -1,37 +1,69 @@
-import { useEffect, useImperativeHandle, useState, type Ref } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { AI_PROVIDERS, CHEAPEST } from "@lapso/core";
 import { explainAi, getAiSettings, getAiUses, listModels, type AiUse } from "../lib/ai";
 import { getSetting, setSetting } from "../lib/db";
+import { inOrder } from "../lib/saving";
 import { AiLogo } from "./AiLogo";
-import type { AiSettingsHandle } from "./AiSettings";
+import type { AiSectionProps, Route } from "./AiSettings";
 import { Picker } from "./Picker";
+import { Row, RowError, SwitchRow } from "./Row";
 
 const labelOf = (provider: string) => AI_PROVIDERS.find((p) => p.id === provider)!.label;
 
+function routeOf(saved: string[], on: string[]): Route {
+  const [first, ...others] = CHEAPEST.filter((t) => saved.includes(t.provider) && on.includes(t.provider)).map((t) => labelOf(t.provider));
+  if (!saved.length) return { state: "Sem chave", out: false, text: "Falta uma chave. Até lá, o Lapso entende as frases sozinho." };
+  if (!first) return { state: "Desligada", out: false, text: "Nenhuma IA ligada: o Lapso entende as frases sozinho." };
+  return {
+    state: "Ligada",
+    out: true,
+    text: `O que você escreve vai para ${first}, a mais barata, inclusive enquanto digita.${others.length ? ` Se falhar, vai para ${others.join(", depois ")}.` : ""}`,
+  };
+}
+
 /** As chaves salvas, para o Lapso usar sempre a mais barata. */
-export function AutoAi({ ref }: { ref: Ref<AiSettingsHandle> }) {
-  const [saved, setSaved] = useState<string[]>([]);
+export function AutoAi({ version, onSave, onKey, onRoute }: AiSectionProps) {
+  const [saved, setSaved] = useState<string[] | null>(null);
   const [on, setOn] = useState<string[]>([]);
   const [adding, setAdding] = useState("");
   const [key, setKey] = useState("");
   const [error, setError] = useState("");
+  const busy = useRef(false);
 
   useEffect(() => {
+    let active = true;
     (async () => {
-      const hasKey = (url: string) => invoke<string | null>("ai_key_hint", { url }).catch(() => null);
-      const hints = await Promise.all(CHEAPEST.map((t) => hasKey(t.baseUrl)));
-      const [list, current] = await Promise.all([getSetting("ai_auto_on"), getAiSettings()]);
-      const providers = CHEAPEST.map((t) => t.provider).filter((_, i) => hints[i]);
-      setSaved(providers);
-      setOn(list?.split(",") ?? [current.provider]);
+      // `null`: não há chave. Se o cofre não respondeu, não dá para saber, e nada é mudado.
+      const hints = await Promise.all(CHEAPEST.map((t) => invoke<string | null>("ai_key_hint", { url: t.baseUrl }).catch(() => undefined)));
+      const [list, current] = await inOrder(() => Promise.all([getSetting("ai_auto_on"), getAiSettings()]));
+      if (!active) return;
+      const without = CHEAPEST.filter((_, i) => hints[i] === null).map((t) => t.provider);
+      const wanted = (list?.split(",") ?? [current.provider]).filter((p) => p && !without.includes(p));
+      if (wanted.length ? wanted.join(",") !== list : list) onSave(() => setSetting("ai_auto_on", wanted.join(",")), null);
+      setSaved(CHEAPEST.filter((_, i) => hints[i]).map((t) => t.provider));
+      setOn(wanted);
     })();
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [version]);
 
-  const inUse = CHEAPEST.filter((t) => saved.includes(t.provider) && on.includes(t.provider));
+  const route = saved && routeOf(saved, on);
+  useEffect(() => {
+    if (route) onRoute(route);
+  }, [route?.state, route?.text]);
 
-  /** Devolve as IAs ligadas, ou `null` se a chave não serve. */
-  const add = async (): Promise<string[] | null> => {
+  if (!saved) return null;
+
+  const change = (next: string[]) => {
+    setOn(next);
+    onSave(() => setSetting("ai_auto_on", next.join(",")));
+  };
+
+  const add = async () => {
+    if (busy.current) return;
+    busy.current = true;
     const target = CHEAPEST.find((t) => t.provider === adding)!;
     try {
       if (!key.trim()) throw "Cole a sua chave.";
@@ -41,98 +73,98 @@ export function AutoAi({ ref }: { ref: Ref<AiSettingsHandle> }) {
       await invoke("set_ai_key", { url: target.baseUrl, key: key.trim() }).catch((e) => {
         throw `Não deu pra guardar a chave no cofre do sistema: ${String(e)}`;
       });
+      const next = [...on.filter((p) => p !== adding), adding];
+      setSaved([...saved, adding]);
+      setOn(next);
+      setAdding("");
+      setKey("");
+      await onSave(() => setSetting("ai_auto_on", next.join(",")), null);
+      await onKey(target.baseUrl, true);
+      document.getElementById(`auto-${adding}`)?.focus();
     } catch (e) {
       setError(String(e));
-      return null;
+    } finally {
+      busy.current = false;
     }
-    const next = [...on.filter((p) => p !== adding), adding];
-    setSaved((s) => [...s, adding]);
-    setOn(next);
-    setAdding("");
-    setKey("");
-    return next;
   };
 
-  useImperativeHandle(ref, () => ({
-    save: async () => {
-      const providers = adding ? await add() : on;
-      if (!providers) return false;
-      await setSetting("ai_auto_on", providers.join(","));
-      return true;
-    },
-  }));
+  const rest = CHEAPEST.filter((t) => !saved.includes(t.provider));
 
   return (
     <>
-      <div className="field" role="group" aria-labelledby="auto-label">
-        <span className="label" id="auto-label">
-          Inteligência artificial
-        </span>
-        {CHEAPEST.filter((t) => saved.includes(t.provider)).map((t) => (
-          <label key={t.provider} className="check-field">
-            <input
-              type="checkbox"
-              checked={on.includes(t.provider)}
-              onChange={(e) => setOn(e.target.checked ? [...on, t.provider] : on.filter((p) => p !== t.provider))}
-            />
-            {labelOf(t.provider)}
-          </label>
-        ))}
-        <span className="help" role="status">
-          {inUse[0]
-            ? `O que você escreve vai para o ${inUse[0].model}, o mais barato, inclusive enquanto digita.${inUse[1] ? ` Se ele falhar, vai para o ${inUse[1].model}.` : ""}`
-            : saved.length
-              ? "Nenhuma ligada: o Lapso entende as frases sozinho."
-              : "Adicione uma ou mais chaves."}
-        </span>
-        {inUse.some((t) => t.provider === "gemini") && (
-          <span className="help">No plano grátis do Gemini, o Google usa o que você escreve para melhorar os produtos dele.</span>
-        )}
-      </div>
-
-      <div className="field">
-        <label id="auto-add-label" htmlFor="auto-add">
-          Adicionar chave
-        </label>
-        <Picker
-          id="auto-add"
-          labelId="auto-add-label"
-          value={adding}
-          groups={[{ options: CHEAPEST.filter((t) => !saved.includes(t.provider)).map((t) => ({ value: t.provider, label: labelOf(t.provider) })) }]}
-          icon={(p) => <AiLogo provider={p} />}
-          placeholder="Escolha a IA"
-          empty="Nada com esse nome"
-          onChange={(p) => {
-            setAdding(p);
-            setError("");
-          }}
+      <h3>Suas chaves</h3>
+      <p className="help">Da mais barata para a mais cara.</p>
+      {CHEAPEST.filter((t) => saved.includes(t.provider)).map((t) => (
+        <SwitchRow
+          key={t.provider}
+          id={`auto-${t.provider}`}
+          label={labelOf(t.provider)}
+          help={`${t.model}${t.provider === "gemini" ? ". No plano grátis, o Google usa o que você escreve para melhorar os produtos dele." : ""}`}
+          checked={on.includes(t.provider)}
+          onChange={(checked) => change(checked ? [...on, t.provider] : on.filter((p) => p !== t.provider))}
         />
-        {adding && (
-          <>
-            <div className="field-inline">
-              <input
-                type="password"
-                autoComplete="off"
-                aria-label="Chave"
-                placeholder="Cole a chave aqui"
-                value={key}
-                aria-invalid={!!error}
-                aria-describedby="auto-help"
-                onChange={(e) => {
-                  setKey(e.target.value);
-                  setError("");
+      ))}
+      {rest.length > 0 && (
+        <Row
+          wide
+          label="Adicionar chave"
+          labelId="auto-add-label"
+          htmlFor="auto-add"
+          helpId="auto-help"
+          help={
+            adding ? (
+              <>
+                Crie a sua em <span className="selectable">{AI_PROVIDERS.find((p) => p.id === adding)!.keyPage}</span>. Ela fica no cofre de senhas do sistema.
+              </>
+            ) : (
+              "Fica no cofre de senhas do sistema."
+            )
+          }
+          below={
+            adding && (
+              <form
+                className="ctl full"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void add();
                 }}
-              />
-              <button className="btn" onClick={add}>
-                Adicionar
-              </button>
-            </div>
-            <span className={error ? "error" : "help"} id="auto-help" role={error ? "alert" : undefined}>
-              {error || `Crie a sua em ${AI_PROVIDERS.find((p) => p.id === adding)!.keyPage}. Ela fica no cofre de senhas do sistema.`}
-            </span>
-          </>
-        )}
-      </div>
+              >
+                <input
+                  className="input"
+                  type="password"
+                  autoComplete="off"
+                  autoFocus
+                  aria-label="Chave"
+                  placeholder="Cole a chave aqui"
+                  value={key}
+                  aria-invalid={!!error}
+                  aria-describedby={error ? "auto-error" : "auto-help"}
+                  onChange={(e) => {
+                    setKey(e.target.value);
+                    setError("");
+                  }}
+                />
+                <button className="btn primary">Adicionar</button>
+                {error && <RowError id="auto-error">{error}</RowError>}
+              </form>
+            )
+          }
+        >
+          <Picker
+            id="auto-add"
+            labelId="auto-add-label"
+            value={adding}
+            groups={[{ options: rest.map((t) => ({ value: t.provider, label: labelOf(t.provider) })) }]}
+            icon={(p) => <AiLogo provider={p} />}
+            placeholder="Escolha a IA"
+            empty="Nada com esse nome"
+            onChange={(p) => {
+              setAdding(p);
+              setError("");
+            }}
+          />
+        </Row>
+      )}
     </>
   );
 }

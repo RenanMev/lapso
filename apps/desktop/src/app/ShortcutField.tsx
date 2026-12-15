@@ -1,15 +1,16 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
 import { toAccelerator } from "../lib/shortcut";
+import { Row, RowError } from "./Row";
 
 interface Props {
   label: string;
   value: string;
+  help: string;
   error?: string | null;
-  children?: ReactNode;
   onRecord: (accelerator: string) => void;
 }
 
-export function ShortcutField({ label, value, error, children, onRecord }: Props) {
+export function ShortcutField({ label, value, help, error, onRecord }: Props) {
   const id = useId();
   const [recording, setRecording] = useState(false);
 
@@ -25,15 +26,19 @@ export function ShortcutField({ label, value, error, children, onRecord }: Props
   };
 
   return (
-    <div className="field">
-      <label id={`${id}-label`} htmlFor={id}>
-        {label}
-      </label>
+    <Row
+      label={label}
+      htmlFor={id}
+      labelId={`${id}-label`}
+      help={help}
+      helpId={`${id}-help`}
+      below={error && <RowError id={`${id}-error`}>{error}</RowError>}
+    >
       <button
         id={id}
         type="button"
         aria-labelledby={`${id}-label ${id}`}
-        aria-describedby={error ? `${id}-error` : undefined}
+        aria-describedby={error ? `${id}-error` : `${id}-help`}
         className={`recorder mono${recording ? " recording" : ""}`}
         onClick={() => setRecording(true)}
         onKeyDown={recording ? record : undefined}
@@ -41,12 +46,6 @@ export function ShortcutField({ label, value, error, children, onRecord }: Props
       >
         {recording ? "Aperte o novo atalho… (Esc cancela)" : value || "—"}
       </button>
-      {error && (
-        <span className="error" id={`${id}-error`} role="alert">
-          {error}
-        </span>
-      )}
-      {children}
-    </div>
+    </Row>
   );
 }
