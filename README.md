@@ -133,14 +133,17 @@ Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em te
 |---|---|
 | Capturar, de qualquer app | `Ctrl+Alt+N` (dá para trocar) |
 | Capturar falando, de qualquer app | `Ctrl+Alt+M` (dá para trocar) |
-| Capturar, dentro do app | `N N` |
+| Capturar, dentro do app | `N N` ou `Ctrl+N` |
 | Na barra: salvar, só no Inbox ou fechar | `Enter`, `Ctrl+Enter` ou `Esc` |
-| Paleta de comandos e busca | `Ctrl+K` |
+| Paleta de comandos e busca | `Ctrl+K` ou `Ctrl+F` |
+| Ver todos os atalhos | `?` ou `Ctrl+/` |
 | Ajustes | `Ctrl+,` |
 | Ir para Hoje, Inbox, Próximos ou Notas | `G H`, `G I`, `G P` ou `G N` |
 | Planejar o dia | `P` |
 | Focar no item | `F` |
 | Descer ou subir | `J` ou `K` |
+| Topo ou fim da lista | `Home` ou `End` |
+| Só uma área, ou tirar o filtro | `Alt+1` a `Alt+3`, ou `Esc` |
 | Concluir | `X` |
 | Adiar para amanhã | `D` |
 | Trazer para hoje | `T` |
@@ -150,7 +153,7 @@ Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em te
 | Menu do item (também no clique direito) | `Shift+F10` ou a tecla de menu |
 | No Inbox: escolher quando, aceitar a primeira sugestão ou descartar | `1` a `4`, `Enter` ou `Backspace` |
 | Excluir | `Delete` |
-| Desfazer | `Ctrl+Z` |
+| Desfazer ou refazer | `Ctrl+Z` ou `Ctrl+Shift+Z` |
 
 <details>
 <summary><b>Linux com Wayland</b></summary>
