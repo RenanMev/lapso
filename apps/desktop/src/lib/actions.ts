@@ -1,6 +1,6 @@
 /** Ações sobre itens. Toda ação guarda o estado anterior para o Ctrl+Z. */
 import { TYPE_LABEL, addDays, formatDuration, fromISODate, toHHMM, toISODate, type Area, type Item, type ItemType } from "@lapso/core";
-import { getSetting, loadByIds, saveCapture, setCaptureStatus, setSetting, writeItem } from "./db";
+import { getSetting, loadByIds, saveCapture, setCaptureStatus, setSetting, writeBody, writeItem } from "./db";
 import type { Change } from "./agent";
 import type { DayPlan } from "./plan";
 import { dayName, durationOf } from "./views";
@@ -14,6 +14,8 @@ interface Snapshot {
   items: Item[];
   /** `id` é uma lista quando cada linha colada virou uma captura. */
   capture?: { id: string | string[]; status: "open" | "discarded" };
+  /** O texto de antes de uma nota. Fica à parte dos itens, para nenhuma outra ação gravar um texto antigo. */
+  note?: { id: string; body: string | null };
 }
 
 interface History {
@@ -175,6 +177,20 @@ export const rename = (i: Item, title: string) =>
 /** A edição do texto, já passada pelo parser (`editPatch`). */
 export const edit = (i: Item, patch: Partial<Item>) => mutate("Editado", "editados", i, () => patch);
 
+/**
+ * Grava o texto da nota. `before` é o texto de antes e entra no histórico: vem só na primeira
+ * gravação de cada edição, para um Ctrl+Z desfazer a edição inteira, e não uma tecla.
+ */
+export const writeNote = (id: string, body: string, before?: string | null) =>
+  serial(async () => {
+    if (!(await writeBody(id, body || null))) throw new ItemGoneError();
+    if (before === undefined) return;
+    const h = await history();
+    h.undo.push({ label: "Texto da nota", items: [], note: { id, body: before } });
+    h.redo = [];
+    await keep(h);
+  });
+
 /** Sem dia, a hora vale para hoje. */
 export const setTime = (time: string | null) => (i: Target) =>
   mutate(time ? `Hora: ${time}` : "Sem hora", time ? `às ${time}` : "sem hora", i, (x) => ({
@@ -217,9 +233,12 @@ const swap = (from: "undo" | "redo") =>
     try {
       const current = await loadByIds(snap.items.map((i) => i.id));
       await writeAll(snap.items);
+      const [noted] = snap.note ? await loadByIds([snap.note.id]) : [];
+      if (snap.note && !(await writeBody(snap.note.id, snap.note.body))) throw new ItemGoneError();
+      const note = noted && { id: noted.id, body: noted.body };
       if (snap.capture) await setCaptureStatus([snap.capture.id].flat(), snap.capture.status);
       const capture = snap.capture && { id: snap.capture.id, status: snap.capture.status === "open" ? "discarded" : "open" } as const;
-      h[to].push({ label: snap.label, items: current, capture });
+      h[to].push({ label: snap.label, items: current, capture, note });
     } catch (e) {
       // Falha de gravação: o passo fica na pilha e dá pra tentar de novo.
       // Item que sumiu não tem o que restaurar, então o passo é descartado.

@@ -65,7 +65,7 @@ Quando chega o horário de um lembrete ou tarefa, o Lapso avisa, e dá para conc
   </tr>
 </table>
 
-E também: arrastar para outro dia em Próximos ou para outra hora na linha do tempo de Hoje, notas, filtro por área (trabalho, pessoal e casa), desfazer com `Ctrl+Z` e o dia a um clique no ícone da bandeja, onde dá para concluir e abrir itens (no Linux, o ícone abre um menu).
+E também: arrastar para outro dia em Próximos ou para outra hora na linha do tempo de Hoje, notas com texto, filtro por área (trabalho, pessoal e casa), desfazer com `Ctrl+Z` e o dia a um clique no ícone da bandeja, onde dá para concluir e abrir itens (no Linux, o ícone abre um menu).
 
 <img src="docs/imagens/bandeja.png" width="360" alt="Painel da bandeja com os próximos itens de hoje, os botões Capturar e Abrir o Lapso e o aviso de três itens no Inbox.">
 
@@ -160,6 +160,7 @@ Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em te
 | Copiar o item, ou com data e hora | `Ctrl+C` ou `Ctrl+Shift+C` |
 | Menu do item (também no clique direito) | `Shift+F10` ou a tecla de menu |
 | No Inbox: escolher quando, aceitar a primeira sugestão ou descartar | `1` a `4`, `Enter` ou `Backspace` |
+| Em Notas: abrir a nota e escrever, ou voltar à lista | `Enter` ou `Esc` |
 | Excluir | `Delete` |
 | Desfazer ou refazer | `Ctrl+Z` ou `Ctrl+Shift+Z` |
 

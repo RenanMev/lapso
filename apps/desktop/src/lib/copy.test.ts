@@ -27,6 +27,7 @@ function item(title: string, overrides: Partial<Item> = {}): Item {
     moment: null,
     leadMin: null,
     afterId: null,
+    body: null,
     ...overrides,
   };
 }
@@ -54,5 +55,11 @@ describe("copyText", () => {
     const items = [item("Comprar pão"), item("Dentista", { date: "2026-12-11", time: "10:00" })];
     expect(copyText(items, TODAY)).toBe("Comprar pão\nDentista");
     expect(copyText(items, TODAY, true)).toBe("Comprar pão\nDentista · amanhã 10:00");
+  });
+
+  it("leva o texto da nota junto", () => {
+    const note = item("Plantas pra varanda", { type: "note", body: "- lavanda\n- alecrim\n" });
+    expect(copyText([note], TODAY)).toBe("Plantas pra varanda\n- lavanda\n- alecrim");
+    expect(copyText([note, item("Comprar pão")], TODAY)).toBe("Plantas pra varanda\n- lavanda\n- alecrim\n\nComprar pão");
   });
 });

@@ -6,7 +6,7 @@ const today = "2026-12-10";
 const item = (title: string, o: Partial<Item> = {}): Item => ({
   id: title, captureId: title, raw: title, title, type: "task", date: null, time: null, durationMin: null, area: null,
   confidence: 1, status: "open", inInbox: false, aiStatus: "skipped", userEdited: false, createdAt: "2026-12-01T12:00:00.000Z",
-  updatedAt: "2026-12-01T12:00:00.000Z", completedAt: null, spentSec: 0, moment: null, leadMin: null, afterId: null, ...o,
+  updatedAt: "2026-12-01T12:00:00.000Z", completedAt: null, spentSec: 0, moment: null, leadMin: null, afterId: null, body: null, ...o,
 });
 const done = (title: string, day: string, o: Partial<Item> = {}) => item(title, { status: "done", completedAt: `${day}T15:00:00.000Z`, ...o });
 
@@ -37,6 +37,11 @@ describe("busca", () => {
     expect(titles("boleto", "done")).not.toContain("Boleto errado");
     expect(titles("boleto", "done", true)).toContain("Boleto errado");
     expect(titles("", "open")).toHaveLength(3);
+  });
+
+  it("acha pelo texto da nota", () => {
+    const notes = searchIndex([item("Plantas pra varanda", { type: "note", body: "Perguntar no viveiro" })]);
+    expect(search(notes, "viveiro", "all")).toHaveLength(1);
   });
 
   it("diz quando é ou quando foi", () => {

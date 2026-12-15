@@ -28,6 +28,7 @@ function item(id: string, overrides: Partial<Item> = {}): Item {
     moment: null,
     leadMin: null,
     afterId: null,
+    body: null,
     ...overrides,
   };
 }

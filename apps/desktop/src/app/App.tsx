@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { flushSync } from "react-dom";
 import { tinykeys } from "tinykeys";
 import { AREAS, ITEM_TYPES, TYPE_LABEL, formatDuration, toHHMM, toISODate, type Area, type Item } from "@lapso/core";
 import * as actions from "../lib/actions";
@@ -21,6 +22,7 @@ import { FocusMode } from "./FocusMode";
 import { Icon, type IconName } from "./Icon";
 import { ItemMenu, type MenuEntry } from "./ItemMenu";
 import { ItemRow } from "./ItemRow";
+import { NotePanel } from "./NotePanel";
 import { Palette, viewActions, type PaletteAction } from "./Palette";
 import { Plan } from "./Plan";
 import { Settings, type ShortcutStatus } from "./Settings";
@@ -71,6 +73,9 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  /** Em Notas, a nota selecionada está aberta ao lado. */
+  const [noteOpen, setNoteOpen] = useState(false);
+  const noteField = useRef<HTMLTextAreaElement>(null);
   /** Menu do item, aberto no clique direito ou pelo teclado. */
   const [menu, setMenu] = useState<{ items: Item[]; at: { x: number; y: number }; selection: string; open?: string } | null>(
     null,
@@ -166,6 +171,7 @@ export function App() {
 
   const click = (item: Item, e: React.MouseEvent) => {
     setSelectedId(item.id);
+    if (view === "notes" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !(e.target as Element).closest("button, input")) setNoteOpen(true);
     if (e.shiftKey && selected) setMarks((m) => extend(nav.map((i) => i.id), m, selected.id, item.id));
     else if (e.ctrlKey || e.metaKey) setMarks((m) => toggle(m, item.id));
     else {
@@ -249,6 +255,7 @@ export function App() {
     setSelectedId(null);
     setMarks(NO_MARKS);
     setEditingId(null);
+    setNoteOpen(false);
   }, []);
 
   const showItem = useCallback(
@@ -258,6 +265,7 @@ export function App() {
       setRevealedId(target.revealedId);
       setArea(null);
       setSelectedId(item.id);
+      setNoteOpen(target.view === "notes");
       if (item.status === "done") {
         // Um concluído antigo não está na memória, e a seção dele começa fechada.
         setItems((list) => (list.some((i) => i.id === item.id) ? list : [...list, item]));
@@ -345,6 +353,21 @@ export function App() {
     if (label === null) return;
     showToast(label.l ? `Refeito: ${label.l.toLowerCase()}` : "Nada pra refazer", false);
   }, [persist, showToast]);
+
+  /** Abre a nota ao lado, já com o cursor no texto. */
+  const openNote = useCallback((note: Item) => {
+    flushSync(() => {
+      setMarks(NO_MARKS);
+      setSelectedId(note.id);
+      setNoteOpen(true);
+    });
+    const field = noteField.current;
+    field?.focus();
+    field?.setSelectionRange(field.value.length, field.value.length);
+  }, []);
+
+  const saveNote = (id: string) => async (body: string, before?: string | null) =>
+    (await persist(actions.writeNote(id, body, before).then(() => true))) ?? false;
 
   const filterArea = useCallback(
     (next: Area | null) => {
@@ -441,7 +464,7 @@ export function App() {
         // Enter no CTA do vazio, no cabeçalho e em Planejar é do botão; nos demais focos (ex.: barra lateral) age no item.
         enter: (e) => {
           if (e.target instanceof HTMLElement && e.target.closest(".empty-action, .mh, .plan, .acts, .decide, .timeline, .week-tip, .selbar")) return;
-          guard(() => (view === "inbox" ? choose(0) : selected && setEditingId(selected.id)))(e);
+          guard(() => (view === "inbox" ? choose(0) : selected && (view === "notes" ? openNote(selected) : setEditingId(selected.id))))(e);
         },
         choose: (e) => guard(() => choose(Number(e.key) - 1))(e),
         drop: guard(() => view === "inbox" && act(actions.discard)),
@@ -461,7 +484,7 @@ export function App() {
         area: field("area"),
         duration: field("duration"),
         type: field("type"),
-        escape: guard(() => (planning ? setPlanning(false) : marks.ids.size ? setMarks(NO_MARKS) : filterArea(null))),
+        escape: guard(() => (planning ? setPlanning(false) : marks.ids.size ? setMarks(NO_MARKS) : noteOpen ? setNoteOpen(false) : filterArea(null))),
         capture: guard(capture),
         undo: guard(doUndo),
         redo: guard(doRedo),
@@ -483,7 +506,7 @@ export function App() {
         },
       }),
     );
-  }, [modal, focused, move, act, shiftDay, selected, targets, marks, markSection, choices, view, goTo, openPlan, capture, doUndo, doRedo, copy, openMenu, planning, filterArea, shortcutsOpen]);
+  }, [modal, focused, move, act, shiftDay, selected, targets, marks, markSection, choices, view, goTo, openPlan, capture, doUndo, doRedo, copy, openMenu, planning, filterArea, shortcutsOpen, noteOpen, openNote]);
 
   const item = (id: string, label: string, icon: IconName, run: () => void, keys = keysOf(id)): PaletteAction => ({
     id,
@@ -508,6 +531,7 @@ export function App() {
           item("done", targets.every((i) => i.status === "done") ? "Reabrir" : "Concluir", "check", () => act(actions.toggleDone)),
           item("defer", "Adiar pra amanhã", "next", () => act(actions.deferToTomorrow)),
           item("today", "Trazer pra hoje", "sun", () => act(actions.bringToToday)),
+          ...(view === "notes" ? [item("note-open", "Abrir a nota", "note", () => openNote(selected))] : []),
           item("edit", "Editar", "note", () => setEditingId(selected.id)),
           item("time", "Mudar a hora", "focus", () => openMenu(targets, undefined, "time")),
           item("day", "Mover para outro dia", "cal", () => openMenu(targets, undefined, "day")),
@@ -586,6 +610,14 @@ export function App() {
     setEditingId(item.id);
   };
 
+  const showNote = (note: Item) => {
+    if (paletteOpen) {
+      setPaletteOpen(false);
+      showItem(note);
+    }
+    openNote(note);
+  };
+
   const menuEntries = (list: Item[], selection: string): MenuEntry[] => {
     /** O item, quando é um só: editar e focar não valem para vários. */
     const item = list.length === 1 ? list[0]! : null;
@@ -593,6 +625,7 @@ export function App() {
     const entries: MenuEntry[] = [
       { id: "copy", label: "Copiar", keys: keysOf("copy"), run: () => (selection ? writeText(selection) : copy(list)) },
       { id: "copy-when", label: "Copiar com data e hora", keys: keysOf("copy-when"), run: () => copy(list, true) },
+      ...(item && pickTarget(item, today).view === "notes" ? [{ id: "note-open", label: "Abrir a nota", keys: keysOf("note-open"), run: () => showNote(item) }] : []),
       ...(item ? [{ id: "edit", label: "Editar", keys: "E", run: () => editItem(item) }] : []),
       {
         id: "time",
@@ -839,6 +872,15 @@ export function App() {
                       </div>
                     )}
                   </div>
+                )}
+                {view === "notes" && noteOpen && selected && !grouped && (
+                  <NotePanel
+                    key={selected.id}
+                    note={selected}
+                    field={noteField}
+                    onSave={saveNote(selected.id)}
+                    onClose={() => setNoteOpen(false)}
+                  />
                 )}
                 {view === "today" && (
                   <Timeline
