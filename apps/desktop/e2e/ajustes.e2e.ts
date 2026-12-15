@@ -221,7 +221,7 @@ test("escolher por mim sem nenhuma chave pede uma, e ela já fica ligada", async
   await expect(page.getByRole("alert")).toHaveText("Cole a sua chave.");
   await page.getByLabel("Chave", { exact: true }).fill(KEY);
   await page.keyboard.press("Enter");
-  await expect(page.getByLabel("Groq")).toBeChecked();
+  await expect(page.getByRole("switch", { name: "Groq" })).toBeChecked();
   await expect(tab(page, "Inteligência artificial")).toContainText("Ligada");
   expect(lapso.keys.get(GROQ)).toBe(KEY);
   expect(lapso.settings()).toMatchObject({ ai_auto: "1", ai_auto_on: "groq" });
