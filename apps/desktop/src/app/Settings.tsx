@@ -9,6 +9,7 @@ import { DEFAULT_NOTICES, LEADS, getNoticeSettings, saveNoticeSettings } from ".
 import { conflictsWithTyping } from "../lib/shortcut";
 import { AUDIO_AI, AiSettings, TEXT_AI, type AiSettingsHandle } from "./AiSettings";
 import { AiUses, AutoAi } from "./AutoAi";
+import { DataSettings } from "./DataSettings";
 import { Icon } from "./Icon";
 import { Picker } from "./Picker";
 import { ShortcutField } from "./ShortcutField";
@@ -208,6 +209,9 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
           <input type="checkbox" checked={autostart} onChange={(e) => setAutostart(e.target.checked)} />
           Abrir junto com o sistema
         </label>
+        <hr />
+
+        <DataSettings />
 
         <div className="dialog-actions">
           <button className="btn" onClick={onClose}>

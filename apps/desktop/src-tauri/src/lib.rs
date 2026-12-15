@@ -3,6 +3,7 @@
 
 mod ai;
 mod audio;
+mod backup;
 mod capture_db;
 mod notices;
 mod panel;
@@ -216,6 +217,14 @@ fn set_focusing(state: tauri::State<'_, notices::Focusing>, active: bool) {
     state.0.store(active, Ordering::SeqCst);
 }
 
+/// O pool que o plugin SQL já abriu. Clonar só copia a referência.
+async fn pool(dbs: &DbInstances) -> Result<sqlx::SqlitePool, String> {
+    match dbs.0.read().await.get(DB_URL) {
+        Some(DbPool::Sqlite(pool)) => Ok(pool.clone()),
+        _ => Err("banco local ainda não foi aberto".into()),
+    }
+}
+
 /// Aplica o resultado da IA numa transação, usando o pool que o plugin SQL já abriu.
 #[tauri::command]
 async fn apply_ai_result(
@@ -223,11 +232,8 @@ async fn apply_ai_result(
     capture_id: String,
     items: Vec<capture_db::AiItem>,
 ) -> Result<capture_db::ApplyOutcome, String> {
-    let instances = dbs.0.read().await;
-    let Some(DbPool::Sqlite(pool)) = instances.get(DB_URL) else {
-        return Err("banco local ainda não foi aberto".into());
-    };
-    capture_db::apply_ai_result(pool, &capture_id, &items).await.map_err(|e| e.to_string())
+    let pool = pool(&dbs).await?;
+    capture_db::apply_ai_result(&pool, &capture_id, &items).await.map_err(|e| e.to_string())
 }
 
 fn migrations() -> Vec<Migration> {
@@ -333,12 +339,14 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::Builder::new().args(["--hidden"]).build())
         .plugin(tauri_plugin_sql::Builder::default().add_migrations(DB_URL, migrations()).build())
         .manage(AppState::default())
         .manage(audio::Recorder::default())
         .manage(panel::Panel::default())
         .manage(notices::Focusing::default())
+        .manage(backup::Picked::default())
         .invoke_handler(tauri::generate_handler![
             show_capture,
             hide_capture,
@@ -349,6 +357,9 @@ pub fn run() {
             set_focus_alarm,
             set_focusing,
             apply_ai_result,
+            backup::export_items,
+            backup::read_backup,
+            backup::import_backup,
             ai::ai_request,
             ai::cancel_ai_request,
             ai::ai_key_hint,
