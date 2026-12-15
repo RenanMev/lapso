@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TYPE_LABEL, formatDay, formatDuration, noticeAt, toISODate, type Item } from "@lapso/core";
 import { describe, editPatch } from "../lib/edit";
 import { reason, type Suggestion } from "../lib/inbox";
@@ -42,10 +42,14 @@ export function ItemRow({ item, view, now, today, focus, behind, decide, selecte
     if (selected) ref.current?.scrollIntoView({ block: "nearest" });
   }, [selected]);
 
-  useEffect(() => {
-    if (editing) {
+  // Antes da próxima tecla: quem digita logo depois do E não perde letras.
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (editing && input) {
       setDraft(item.title);
-      requestAnimationFrame(() => inputRef.current?.select());
+      input.value = item.title;
+      input.focus();
+      input.select();
     }
   }, [editing, item.title]);
 
