@@ -144,6 +144,9 @@ Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em te
 | Focar no item | `F` |
 | Descer ou subir | `J` ou `K` |
 | Topo ou fim da lista | `Home` ou `End` |
+| Selecionar vários, descendo ou subindo | `Shift+J` ou `Shift+K`, ou `Shift+clique` |
+| Marcar ou desmarcar um item | `Espaço` ou `Ctrl+clique` |
+| Selecionar todos da seção, ou limpar a seleção | `Ctrl+A` ou `Esc` |
 | Só uma área, ou tirar o filtro | `Alt+1` a `Alt+3`, ou `Esc` |
 | Concluir | `X` |
 | Adiar para amanhã | `D` |
