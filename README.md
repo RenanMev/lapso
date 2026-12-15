@@ -50,7 +50,7 @@ Aperte `F` em um item para trabalhar só nele. Escolha de 10 a 45 minutos e, se 
 
 ### Avisos na hora
 
-Quando chega o horário de um lembrete ou tarefa, o Lapso avisa, e dá para concluir ou adiar ali mesmo. Eventos avisam 10 minutos antes, ou quando você pedir: "reunião às 15h, me avisa 3 min antes". Em Ajustes, você muda o tempo, esconde o título ou desliga tudo.
+Quando chega o horário de um lembrete ou tarefa, o Lapso avisa, e dá para concluir ou adiar ali mesmo. Eventos avisam 10 minutos antes, ou quando você pedir: "reunião às 15h, me avisa 3 min antes". Em Ajustes, **Avisos**, você muda o tempo, esconde o título ou desliga tudo, e uma prévia mostra como fica.
 
 ### Inbox, Próximos, paleta e Ajustes
 
@@ -61,7 +61,7 @@ Quando chega o horário de um lembrete ou tarefa, o Lapso avisa, e dá para conc
   </tr>
   <tr>
     <td><img src="docs/imagens/paleta.png" alt="Paleta de comandos aberta sobre a tela Hoje."><br><b>Paleta</b>: <code>Ctrl+K</code> busca em tudo, até no que já foi concluído, e roda comandos.</td>
-    <td><img src="docs/imagens/ajustes.png" alt="Janela de Ajustes com atalho de captura, escolha da IA, chave, modelo e início automático."><br><b>Ajustes</b>: atalho, IA e abrir com o sistema.</td>
+    <td><img src="docs/imagens/ajustes.png" alt="Ajustes na seção Avisos: a lateral mostra o estado da IA, da voz e dos avisos, e uma prévia mostra o aviso de um evento."><br><b>Ajustes</b>: cinco seções, e cada mudança é salva na hora.</td>
   </tr>
 </table>
 
@@ -90,7 +90,7 @@ Para gerar um instalador, use `pnpm build` (NSIS e MSI no Windows; AppImage, deb
 
 ### Ligar a IA (opcional)
 
-Você escolhe a IA. Em **Ajustes** (`Ctrl+,`), selecione uma, cole a sua chave, escolha o modelo e clique em **Testar**.
+Você escolhe a IA. Em **Ajustes** (`Ctrl+,`), **Inteligência artificial**, marque **Usar só uma**, escolha o serviço, cole e salve a sua chave, escolha o modelo e clique em **Testar**. Uma linha no topo diz para onde vai o que você escreve.
 
 - **Na nuvem:** Claude, GPT, Gemini, Groq, Mistral, DeepSeek, Grok e OpenRouter. O uso é cobrado na sua conta.
 - **No seu computador:** [Ollama](https://ollama.com), sem chave e sem custo.
@@ -98,15 +98,17 @@ Você escolhe a IA. Em **Ajustes** (`Ctrl+,`), selecione uma, cole a sua chave, 
 
 Os modelos marcados como **Recomendado** bastam: são pequenos, rápidos e baratos, e a IA só entra quando o Lapso fica em dúvida sobre o que você escreveu.
 
-Prefere não escolher? Marque **Escolher o modelo por mim** e adicione uma ou mais chaves. O Lapso usa sempre o modelo mais barato entre as IAs ligadas e, se ele falhar, tenta o próximo. Em **O que cada frase usou**, você vê qual modelo respondeu.
+Prefere não escolher? Marque **Escolher por mim** e adicione uma ou mais chaves. O Lapso usa sempre o modelo mais barato entre as IAs ligadas e, se ele falhar, tenta o próximo. Em **O que cada frase usou**, você vê qual modelo respondeu.
 
-<img src="docs/imagens/modelo-automatico.png" width="400" alt="Ajustes com GPT e Claude ligados, o aviso de que o texto vai para o gpt-6-luna e, se ele falhar, para o claude-haiku-5-5, e a lista do que cada frase usou.">
+<img src="docs/imagens/modelo-automatico.png" alt="Seção Inteligência artificial com Escolher por mim marcado, GPT e Claude ligados, e a linha que diz que o texto vai para o GPT e, se falhar, para o Claude.">
+
+Para desligar, marque **Desligada**. O serviço e as chaves ficam guardados para quando você quiser voltar.
 
 Com **Conversar e mudar meus itens** ligado, a barra também entende pedidos, como `joga o resto pra amanhã`, `quebra o relatório em passos` ou `tenho algo às 15h?`. A IA consulta os seus itens e mostra o que vai mudar. Desmarque o que não quiser e aperte `Enter`. Nada muda antes disso, e um `Ctrl+Z` no Lapso desfaz tudo de uma vez. `Ctrl+Enter` anota a frase como item, sem perguntar à IA.
 
 <img src="docs/imagens/conversa.png" width="560" alt="Barra de captura com o pedido para jogar o relatório para amanhã, a resposta da IA e duas mudanças marcadas para confirmar.">
 
-A conversa também ajuda com o que está fora do Lapso. Cada uma destas opções pode ser desligada em Ajustes:
+A conversa também ajuda com o que está fora do Lapso. Cada uma destas opções pode ser desligada na mesma seção:
 
 - `anota o que eu copiei`: transforma o texto copiado em itens. O Lapso só lê o texto copiado quando você pede. Com ele na conversa, a IA só pode criar itens.
 - `abre o link da reunião`: abre um link que está nos seus itens, depois que você vê o endereço e confirma.
@@ -114,14 +116,14 @@ A conversa também ajuda com o que está fora do Lapso. Cada uma destas opções
 
 <img src="docs/imagens/mensagem.png" width="560" alt="Barra de captura com a mensagem pronta para a Ana e a opção de abrir no WhatsApp desmarcada.">
 
-Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em texto: Groq, OpenAI, Mistral, OpenRouter, um servidor no seu computador ou outro compatível com a OpenAI. Vem desligada. Depois de ligar, aperte `Ctrl+Alt+M` em qualquer app: a barra abre já ouvindo. Fale por até 2 minutos e aperte de novo. O texto aparece para você conferir antes de salvar. O microfone e o atalho também se trocam ali.
+Em Ajustes, **Voz**, você escolhe quem vai transformar a sua fala em texto: Groq, OpenAI, Mistral, OpenRouter, um servidor no seu computador ou outro compatível com a OpenAI. Vem desligada. Depois de ligar, aperte `Ctrl+Alt+M` em qualquer app: a barra abre já ouvindo. Fale por até 2 minutos e aperte de novo. O texto aparece para você conferir antes de salvar. O microfone e o atalho também se trocam ali.
 
 ## Privacidade
 
 - **Seus itens ficam no seu computador**, num banco SQLite. Não há conta nem sincronização.
 - **Com a IA desligada, o texto não sai da máquina.** Esse é o padrão.
 - **Com a IA ligada, o que você escreve vai para a IA escolhida**, inclusive enquanto digita, para montar a prévia. Com o Ollama no seu computador, nada sai dele.
-- **Com mais de uma IA ligada em "Escolher o modelo por mim"**, o texto vai para a mais barata e, se ela falhar, para a próxima. Por isso, pode chegar a mais de uma empresa.
+- **Com mais de uma IA ligada em "Escolher por mim"**, o texto vai para a mais barata e, se ela falhar, para a próxima. Por isso, pode chegar a mais de uma empresa.
 - **Com "Conversar e mudar meus itens" ligado**, um pedido leva à IA os títulos, datas e horários dos itens que ela consultar. Vem desligado. Com `anota o que eu copiei`, o texto copiado também vai.
 - `Ctrl+Enter` salva sem esperar a IA, mas a prévia pode já ter sido enviada.
 - **O microfone só liga quando você pede**, e desliga se a barra fechar ou perder o foco. Ao terminar, o áudio vai para o serviço que você escolheu e some do Lapso quando você salva ou fecha a barra. Ele nunca é gravado em disco.

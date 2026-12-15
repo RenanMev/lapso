@@ -1,14 +1,28 @@
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { AI_PROVIDERS, AUDIO_PROVIDERS, AiHttpError, isBigModel, validateApiUrl, type AiProvider } from "@lapso/core";
-import { classifyRemote, explainAi, getAiSettings, listModels, type AiConfig } from "../lib/ai";
+import { classifyRemote, explainAi, getAiSettings, listModels, saveAi, type AiConfig } from "../lib/ai";
 import { listAudio, testAudio } from "../lib/audio";
-import { setSetting } from "../lib/db";
+import { inOrder } from "../lib/saving";
 import { AiLogo } from "./AiLogo";
 import { Picker, type PickerGroup } from "./Picker";
+import { Row, RowError } from "./Row";
 
-export interface AiSettingsHandle {
-  save: () => Promise<boolean>;
+/** Para onde vai o que a pessoa escreve ou fala, e o resumo disso na lateral. */
+export interface Route {
+  state: "Ligada" | "Desligada" | "Sem chave" | "Sem endereço" | "Sem modelo";
+  /** Sai do computador. */
+  out: boolean;
+  text: string;
+}
+
+export interface AiSectionProps {
+  /** Muda quando uma chave muda em qualquer seção: ela vale para texto e voz. */
+  version: number;
+  /** Salva e avisa. Com `null`, salva sem avisar. */
+  onSave: (work: () => Promise<void>, message?: string | null) => Promise<void>;
+  onKey: (baseUrl: string, saved: boolean) => Promise<void>;
+  onRoute: (route: Route) => void;
 }
 
 type Field = "key" | "url" | "model";
@@ -16,27 +30,26 @@ type TestState = { kind: "running" | "ok" } | { kind: "error"; msg: string };
 
 interface Kind {
   id: "ai" | "audio";
-  label: string;
   providers: readonly AiProvider[];
   isBig: (model: string) => boolean;
-  help: (kind?: AiProvider["kind"]) => string;
+  off: string;
+  /** Completa "Falta a chave. Até lá, …" */
+  until: string;
+  local: string;
+  cloud: (to: string) => string;
   modelHelp: string;
-  keyHelp?: string;
   list: typeof listModels;
   test: (cfg: AiConfig) => Promise<unknown>;
 }
 
 export const TEXT_AI: Kind = {
   id: "ai",
-  label: "Inteligência artificial",
   providers: AI_PROVIDERS,
   isBig: isBigModel,
-  help: (kind) =>
-    !kind
-      ? "O Lapso entende as frases sozinho, e nada sai do computador."
-      : kind === "local"
-        ? "O que você escreve vai só para a IA neste endereço."
-        : "O que você escreve é enviado para esta IA, inclusive enquanto digita.",
+  off: "Escolha um serviço. Até lá, o Lapso entende as frases sozinho.",
+  until: "o Lapso entende as frases sozinho.",
+  local: "O que você escreve vai só para a IA neste endereço.",
+  cloud: (to) => `O que você escreve vai para ${to || "a IA neste endereço"}, inclusive enquanto digita.`,
   modelHelp: "Os menores são mais rápidos e baratos, e bastam para o Lapso.",
   list: listModels,
   test: (cfg) => classifyRemote([cfg], "reunião amanhã às 15h", new Date()),
@@ -44,23 +57,20 @@ export const TEXT_AI: Kind = {
 
 export const AUDIO_AI: Kind = {
   id: "audio",
-  label: "Transcrição de voz",
   providers: AUDIO_PROVIDERS,
   isBig: () => false,
-  help: (kind) =>
-    !kind
-      ? "O Lapso não usa o microfone."
-      : kind === "local"
-        ? "Ao terminar de falar, o áudio vai só para o servidor neste endereço."
-        : "Ao terminar de falar, o áudio é enviado para este serviço.",
+  off: "O Lapso não usa o microfone.",
+  until: "o Lapso não usa o microfone.",
+  local: "Ao terminar de falar, o áudio vai só para o servidor neste endereço.",
+  cloud: (to) => `Ao terminar de falar, o áudio vai para ${to || "o serviço neste endereço"}. Ele nunca é gravado em disco.`,
   modelHelp: "Transforma a sua voz em texto. Qualquer modelo da lista serve.",
-  keyHelp: "A chave deste serviço é a mesma para texto e voz.",
   list: listAudio,
   test: testAudio,
 };
 
-const groupsOf = (providers: readonly AiProvider[]): PickerGroup[] => [
-  { options: [{ value: "", label: "Desligada" }] },
+const groupsOf = ({ id, providers }: Kind): PickerGroup[] => [
+  // Na IA de texto, quem desliga é a escolha no topo da seção.
+  { options: id === "audio" ? [{ value: "", label: "Desligada" }] : [] },
   ...(
     [
       ["Na nuvem", "cloud"],
@@ -74,18 +84,31 @@ const groupsOf = (providers: readonly AiProvider[]): PickerGroup[] => [
 ];
 
 const asOptions = (models: readonly string[]) => models.map((m) => ({ value: m, label: m }));
+const refused = (e: unknown) => e instanceof AiHttpError && (e.status === 401 || e.status === 403);
 
-const BLUR_MS = 250;
+function routeOf(kind: Kind, def: AiProvider | undefined, hasKey: boolean, url: string, model: string): Route {
+  const missing = (state: Route["state"], what: string): Route => ({ state, out: false, text: `${what} Até lá, ${kind.until}` });
+  if (!def) return { state: "Desligada", out: false, text: kind.off };
+  if (def.kind === "cloud" && !hasKey) return missing("Sem chave", "Falta a chave.");
+  if (def.kind !== "cloud" && !url) return missing("Sem endereço", "Falta um endereço válido.");
+  if (!model) return missing("Sem modelo", "Falta escolher o modelo.");
+  if (def.kind === "local") return { state: "Ligada", out: false, text: kind.local };
+  return { state: "Ligada", out: true, text: kind.cloud(def.kind === "cloud" ? def.label : "") };
+}
 
-export function AiSettings({ ref, kind, children }: { ref: Ref<AiSettingsHandle>; kind: Kind; children?: ReactNode }) {
+/** Um serviço de IA: qual é, a chave ou o endereço, o modelo e o teste. */
+export function AiSettings({ kind, version, onSave, onKey, onRoute, children }: AiSectionProps & { kind: Kind; children?: ReactNode }) {
   const id = (name: string) => `${kind.id}-${name}`;
   const providerOf = (provider: string) => kind.providers.find((p) => p.id === provider);
 
   const [provider, setProvider] = useState("");
   const [model, setModel] = useState("");
-  const [customUrl, setCustomUrl] = useState("");
+  /** O endereço no campo, e o último válido, que é o que está salvo. */
+  const [typedUrl, setTypedUrl] = useState("");
+  const [url, setUrl] = useState("");
   const [key, setKey] = useState("");
-  const [keyHint, setKeyHint] = useState("");
+  /** `null` enquanto o cofre não responde. */
+  const [keyHint, setKeyHint] = useState<string | null>(null);
   const [models, setModels] = useState<string[]>([]);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [test, setTest] = useState<TestState | null>(null);
@@ -93,247 +116,280 @@ export function AiSettings({ ref, kind, children }: { ref: Ref<AiSettingsHandle>
   const query = useRef(0);
 
   const def = providerOf(provider);
+  const baseUrl = def?.kind === "cloud" ? def.baseUrl : url;
 
-  const baseOf = (provider: string, typedUrl: string): string => {
-    const d = providerOf(provider);
-    if (!d || d.kind === "cloud") return d?.baseUrl ?? "";
-    const url = validateApiUrl(typedUrl);
-    return url.ok ? url.value : "";
-  };
+  /** Sem chave ou endereço, o serviço fica escolhido, mas com o endereço vazio: nada é enviado a ele. */
+  const persist = (provider: string, model: string, usableUrl: string, message?: string | null) =>
+    onSave(() => saveAi(kind.id, { provider, model, baseUrl: usableUrl }), message);
 
-  const refresh = async (id: string, typedUrl: string, typedKey: string) => {
+  /** Confere a chave e os modelos do serviço. `saved` é o endereço já salvo; sem ele, salva a escolha. */
+  const refresh = async (id: string, customUrl: string, current: string, saved?: string) => {
     const q = ++query.current;
     const d = providerOf(id);
-    const baseUrl = baseOf(id, typedUrl);
-    if (!d || !baseUrl) {
-      setKeyHint("");
-      setModels([]);
-      return;
-    }
-    const saved = await invoke<string | null>("ai_key_hint", { url: baseUrl }).catch(() => null);
+    const base = d?.kind === "cloud" ? d.baseUrl : customUrl;
+    setKeyHint(null);
+    let failed = false;
+    const hint = base
+      ? await invoke<string | null>("ai_key_hint", { url: base }).catch(() => {
+          failed = true;
+          return null;
+        })
+      : null;
     if (q !== query.current) return;
-    setKeyHint(saved ?? "");
-    if (d.kind === "cloud" && !d.publicModels && !saved && !typedKey.trim()) return setModels([]);
+    setKeyHint(hint ?? "");
+    const usable = d?.kind === "cloud" && !hint ? "" : base;
+    if (saved === undefined) void persist(id, current, usable);
+    else if (d && !failed && saved !== usable) void persist(id, current, usable, null);
+    if (!d || !base || (d.kind === "cloud" && !d.publicModels && !hint)) return setModels([]);
     let list: string[] = [];
     try {
-      list = await kind.list({ provider: id, baseUrl }, typedKey.trim() || undefined);
+      list = await kind.list({ provider: id, baseUrl: base });
     } catch (e) {
-      const refused = e instanceof AiHttpError && (e.status === 401 || e.status === 403);
-      if (q === query.current && refused) setErrors((x) => ({ ...x, key: explainAi(e, false) }));
+      if (q === query.current && refused(e)) setErrors((x) => ({ ...x, key: explainAi(e, false) }));
     }
     if (q !== query.current) return;
     setModels(list);
-    if (list.length && !picked.current) {
-      setModel((m) => (list.includes(m) ? m : (d.recommended.find((x) => list.includes(x)) ?? list.find((x) => !kind.isBig(x)) ?? list[0]!)));
-    }
-  };
-
-  const onBlur = () => {
-    const q = query.current;
-    setTimeout(() => q === query.current && refresh(provider, customUrl, key), BLUR_MS);
+    if (!list.length || picked.current || list.includes(current)) return;
+    const next = d.recommended.find((x) => list.includes(x)) ?? list.find((x) => !kind.isBig(x)) ?? list[0]!;
+    setModel(next);
+    void persist(id, next, usable, null);
   };
 
   useEffect(() => {
-    getAiSettings(kind.id).then((s) => {
+    let active = true;
+    void inOrder(() => getAiSettings(kind.id)).then((s) => {
+      if (!active) return;
+      const model = s.model || providerOf(s.provider)?.recommended[0] || "";
       setProvider(s.provider);
-      setModel(s.model || providerOf(s.provider)?.recommended[0] || "");
+      setModel(model);
       picked.current = !!s.model;
-      setCustomUrl(s.baseUrl);
-      refresh(s.provider, s.baseUrl, "");
+      setTypedUrl(s.baseUrl);
+      setUrl(s.baseUrl);
+      setErrors({});
+      void refresh(s.provider, s.baseUrl, model, s.baseUrl);
     });
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [version]);
 
-  const changed = (field?: Field) => {
+  const route = keyHint === null ? null : routeOf(kind, def, !!keyHint, url, model);
+  useEffect(() => {
+    if (route) onRoute(route);
+  }, [route?.state, route?.text]);
+
+  const changed = (field: Field) => {
     setTest(null);
-    if (field) setErrors((e) => ({ ...e, [field]: undefined }));
+    setErrors((e) => ({ ...e, [field]: undefined }));
   };
 
   const choose = (id: string) => {
-    const url = providerOf(id)?.baseUrl ?? "";
-    setProvider(id);
-    setModel(providerOf(id)?.recommended[0] ?? "");
+    if (id === provider) return;
+    const d = providerOf(id);
+    const next = d?.kind === "cloud" ? "" : (d?.baseUrl ?? "");
+    const model = d?.recommended[0] ?? "";
     picked.current = false;
+    setProvider(id);
+    setModel(model);
+    setTypedUrl(next);
+    setUrl(next);
     setKey("");
-    setKeyHint("");
     setModels([]);
     setErrors({});
     setTest(null);
-    setCustomUrl(url);
-    refresh(id, url, "");
+    void refresh(id, next, model);
   };
 
-  const read = (keySaved = !!keyHint): AiConfig | null => {
-    if (!def) return null;
-    const found: Partial<Record<Field, string>> = {};
-    const url = validateApiUrl(customUrl);
-    if (def.kind === "cloud") {
-      if (!key.trim() && !keySaved) found.key = "Cole a sua chave.";
-    } else if (!url.ok || !url.value) {
-      found.url = url.ok ? "Informe o endereço da IA." : url.error;
-    }
-    if (!model) found.model = "Escolha um modelo.";
-    setErrors(found);
-    if (Object.keys(found).length) return null;
-    return {
-      provider,
-      baseUrl: baseOf(provider, customUrl),
-      model,
-      key: key.trim() || undefined,
+  const chooseModel = (m: string) => {
+    picked.current = true;
+    setModel(m);
+    changed("model");
+    void persist(provider, m, def?.kind === "cloud" && !keyHint ? "" : baseUrl);
+  };
+
+  /** Ao sair do campo. Um endereço inválido não fica valendo, nem o de antes. */
+  const commitUrl = () => {
+    const read = validateApiUrl(typedUrl);
+    const next = read.ok ? read.value : "";
+    if (!read.ok) setErrors((e) => ({ ...e, url: read.error }));
+    if (next === url) return;
+    setUrl(next);
+    void refresh(provider, next, model);
+  };
+
+  const saveKey = async (): Promise<boolean> => {
+    const typed = key.trim();
+    const fail = (field: Field, message: string) => {
+      setErrors((e) => ({ ...e, [field]: message }));
+      return false;
     };
+    if (!typed) return fail("key", "Cole a sua chave.");
+    if (!baseUrl) return fail("url", "Informe o endereço da IA.");
+    const q = query.current;
+    try {
+      await kind.list({ provider, baseUrl }, typed);
+    } catch (e) {
+      if (q !== query.current) return false;
+      if (refused(e)) return fail("key", explainAi(e, false));
+    }
+    if (q !== query.current) return false;
+    try {
+      await invoke("set_ai_key", { url: baseUrl, key: typed });
+    } catch (e) {
+      return fail("key", `Não deu pra guardar a chave no cofre do sistema: ${String(e)}`);
+    }
+    setKey("");
+    await onKey(baseUrl, true);
+    return true;
+  };
+
+  const removeKey = async () => {
+    try {
+      await invoke("set_ai_key", { url: baseUrl, key: "" });
+    } catch (e) {
+      return setErrors((x) => ({ ...x, key: `Não deu pra remover a chave: ${String(e)}` }));
+    }
+    setKey("");
+    setTest(null);
+    document.getElementById(id("key"))?.focus();
+    await onKey(baseUrl, false);
   };
 
   const runTest = async () => {
-    const cfg = read();
-    if (!cfg) return;
+    const found: Partial<Record<Field, string>> = {};
+    if (def?.kind === "cloud" && !key.trim() && !keyHint) found.key = "Cole a sua chave.";
+    if (!baseUrl) found.url = errors.url ?? "Informe o endereço da IA.";
+    if (!model) found.model = "Escolha um modelo.";
+    setErrors(found);
+    if (Object.keys(found).length) return;
     setTest({ kind: "running" });
-    const result = await kind.test(cfg).then(
+    if (key.trim() && !(await saveKey())) return setTest(null);
+    const result = await kind.test({ provider, baseUrl, model }).then(
       (): TestState => ({ kind: "ok" }),
       (e): TestState => ({ kind: "error", msg: explainAi(e, def?.kind !== "cloud") }),
     );
     setTest((t) => (t?.kind === "running" ? result : t));
   };
 
-  const removeKey = async () => {
-    try {
-      await invoke("set_ai_key", { url: baseOf(provider, customUrl), key: "" });
-      setKey("");
-      setTest(null);
-      refresh(provider, customUrl, "");
-    } catch (e) {
-      setErrors((x) => ({ ...x, key: `Não deu pra remover a chave: ${String(e)}` }));
-    }
-  };
-
-  useImperativeHandle(ref, () => ({
-    save: async () => {
-      if (!provider) {
-        await setSetting(`${kind.id}_provider`, "");
-        return true;
-      }
-      const saved = await invoke<string | null>("ai_key_hint", { url: baseOf(provider, customUrl) }).catch(() => keyHint);
-      setKeyHint(saved ?? "");
-      const cfg = read(!!saved);
-      if (!cfg) return false;
-      if (cfg.key) {
-        try {
-          await invoke("set_ai_key", { url: cfg.baseUrl, key: cfg.key });
-        } catch (e) {
-          setErrors({ key: `Não deu pra guardar a chave no cofre do sistema: ${String(e)}` });
-          return false;
-        }
-      }
-      await setSetting(`${kind.id}_url`, cfg.baseUrl);
-      await setSetting(`${kind.id}_model`, cfg.model);
-      await setSetting(`${kind.id}_provider`, provider);
-      return true;
-    },
-  }));
-
-  const chooseModel = (m: string) => {
-    picked.current = true;
-    setModel(m);
-    changed("model");
-  };
-
   const available = (list: readonly string[] = []) => list.filter((m) => !models.length || models.includes(m));
   const recommended = available(def?.recommended);
   const others = new Set([...available(def?.models), ...models].filter((m) => !recommended.includes(m)));
-
   const big = kind.isBig(model);
 
-  const errorProps = (field: Field) => ({
-    "aria-invalid": !!errors[field],
-    "aria-describedby": errors[field] ? id(`${field}-error`) : undefined,
-  });
-  const error = (field: Field) =>
-    errors[field] && (
-      <span className="error" id={id(`${field}-error`)} role="alert">
-        {errors[field]}
-      </span>
-    );
+  const described = (field: Field) => id(errors[field] ? `${field}-error` : `${field}-help`);
+  const error = (field: Field) => errors[field] && <RowError id={id(`${field}-error`)}>{errors[field]}</RowError>;
 
   return (
     <>
-      <div className="field">
-        <label id={id("provider-label")} htmlFor={id("provider")}>
-          {kind.label}
-        </label>
+      <Row wide label="Serviço" labelId={id("provider-label")} htmlFor={id("provider")}>
         <Picker
           id={id("provider")}
           labelId={id("provider-label")}
           value={provider}
-          groups={groupsOf(kind.providers)}
+          groups={groupsOf(kind)}
           icon={(p) => <AiLogo provider={p} />}
           placeholder="Escolha"
           empty="Nada com esse nome"
           onChange={choose}
         />
-        <span className="help">{kind.help(def?.kind)}</span>
-      </div>
+      </Row>
 
       {def && def.kind !== "cloud" && (
-        <div className="field">
-          <label htmlFor={id("url")}>Endereço</label>
+        <Row wide label="Endereço" htmlFor={id("url")} below={error("url")}>
           <input
             id={id("url")}
+            className="input"
             type="url"
             placeholder="http://localhost:1234/v1"
-            value={customUrl}
-            {...errorProps("url")}
+            value={typedUrl}
+            aria-invalid={!!errors.url}
+            aria-describedby={errors.url && described("url")}
             onChange={(e) => {
-              setCustomUrl(e.target.value);
+              setTypedUrl(e.target.value);
               changed("url");
             }}
-            onBlur={onBlur}
+            onBlur={commitUrl}
+            onKeyDown={(e) => e.key === "Enter" && commitUrl()}
           />
-          {error("url")}
-        </div>
+        </Row>
       )}
 
       {def && def.kind !== "local" && (
-        <div className="field">
-          <label htmlFor={id("key")}>{def.kind === "custom" ? "Chave (se precisar)" : "Chave"}</label>
-          <div className="field-inline">
+        <Row
+          wide
+          label={def.kind === "custom" ? "Chave (se precisar)" : "Chave"}
+          htmlFor={id("key")}
+          helpId={id("key-help")}
+          help={
+            keyHint ? (
+              "Para trocar, cole outra. Vale para texto e voz."
+            ) : def.keyPage ? (
+              <>
+                Crie a sua em <span className="selectable">{def.keyPage}</span>. Ela fica no cofre de senhas do sistema.
+              </>
+            ) : (
+              "Fica no cofre de senhas do sistema."
+            )
+          }
+          below={error("key")}
+        >
+          <form
+            className="ctl"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void saveKey();
+            }}
+          >
             <input
               id={id("key")}
               type="password"
               autoComplete="off"
-              className={keyHint && "saved"}
+              className={`input${keyHint ? " saved" : ""}`}
               placeholder={keyHint || "Cole a chave aqui"}
               value={key}
-              {...errorProps("key")}
-              aria-describedby={id(errors.key ? "key-error" : "key-help")}
+              aria-invalid={!!errors.key}
+              aria-describedby={described("key")}
               onChange={(e) => {
                 setKey(e.target.value);
                 changed("key");
               }}
-              onBlur={onBlur}
             />
-            {keyHint && (
-              <button className="btn" onClick={removeKey}>
+            {keyHint && !key ? (
+              <button type="button" className="btn" onClick={removeKey}>
                 Remover
               </button>
+            ) : (
+              <button className="btn">Salvar</button>
             )}
-          </div>
-          {error("key")}
-          {keyHint && (
-            <span className="help" id={id("key-help")}>
-              Para trocar, cole outra. {kind.keyHelp}
-            </span>
-          )}
-          {def.keyPage && !keyHint && (
-            <span className="help" id={id("key-help")}>
-              Crie a sua em <span className="selectable">{def.keyPage}</span>. Ela fica no cofre de senhas do sistema.
-            </span>
-          )}
-        </div>
+          </form>
+        </Row>
       )}
 
       {def && (
-        <div className="field">
-          <label id={id("model-label")} htmlFor={id("model")}>
-            Modelo
-          </label>
+        <Row
+          wide
+          label="Modelo"
+          labelId={id("model-label")}
+          htmlFor={id("model")}
+          below={
+            error("model") || (
+              <p id={id("model-help")} className={`full help${big ? " big-model" : ""}`} role="status">
+                {big ? "Não precisa de um modelo tão grande. Um menor já basta, é mais rápido e gasta menos." : kind.modelHelp}
+                {big && recommended[0] && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      chooseModel(recommended[0]!);
+                      document.getElementById(id("model"))?.focus();
+                    }}
+                  >
+                    Usar {recommended[0]}
+                  </button>
+                )}
+              </p>
+            )
+          }
+        >
           <Picker
             id={id("model")}
             labelId={id("model-label")}
@@ -347,43 +403,28 @@ export function AiSettings({ ref, kind, children }: { ref: Ref<AiSettingsHandle>
             empty={def.kind === "local" ? "Nenhum modelo. O servidor está aberto?" : "Nenhum modelo encontrado"}
             allowCustom
             invalid={!!errors.model}
-            describedBy={id(errors.model ? "model-error" : "model-help")}
+            describedBy={described("model")}
             onChange={chooseModel}
           />
-          {error("model")}
-          {!errors.model && (
-            <span id={id("model-help")} className={big ? "help big-model" : "help"} role="status">
-              {big
-                ? "Não precisa de um modelo tão grande. Um menor já basta, é mais rápido e gasta menos."
-                : kind.modelHelp}
-              {big && recommended[0] && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    chooseModel(recommended[0]!);
-                    document.getElementById(id("model"))?.focus();
-                  }}
-                >
-                  Usar {recommended[0]}
-                </button>
-              )}
-            </span>
-          )}
-        </div>
+        </Row>
       )}
 
-      {provider && (
-        <div className="ai-test">
+      {def && (
+        <Row
+          label="Testar a conexão"
+          help={
+            <span role="status" className={test?.kind === "error" ? "error" : test?.kind === "ok" ? "ok" : undefined}>
+              {test ? (test.kind === "error" ? test.msg : test.kind === "ok" ? "Funcionou" : "Testando…") : "Confira se está tudo certo."}
+            </span>
+          }
+        >
           <button className="btn" onClick={runTest} disabled={test?.kind === "running"}>
             Testar
           </button>
-          <span role="status" className={test?.kind === "error" ? "error" : test?.kind === "ok" ? "ok" : undefined}>
-            {test && (test.kind === "error" ? test.msg : test.kind === "ok" ? "Funcionou" : "Testando…")}
-          </span>
-        </div>
+        </Row>
       )}
 
-      {provider && children}
+      {def && children}
     </>
   );
 }

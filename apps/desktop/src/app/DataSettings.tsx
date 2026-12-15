@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { toISODate } from "@lapso/core";
 import { notifyChanged } from "../lib/db";
+import { Row, RowError } from "./Row";
 
 interface Summary {
   added: number;
@@ -18,7 +19,7 @@ const describe = ({ added, updated, same }: Summary) =>
     `${same} sem mudança`,
   ].join(", ");
 
-/** Guardar uma cópia dos itens em um arquivo e trazê-la de volta. Vale na hora, sem esperar o Salvar. */
+/** Guardar uma cópia dos itens em um arquivo e trazê-la de volta. */
 export function DataSettings() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -27,7 +28,7 @@ export function DataSettings() {
   const busy = useRef(false);
   const box = useRef<HTMLDivElement>(null);
 
-  // A resposta aparece no fim dos Ajustes, onde a barra de Salvar a cobriria.
+  // Numa janela baixa, a resposta aparece abaixo do que está à vista.
   useEffect(() => {
     if (message || error) box.current?.scrollIntoView({ block: "nearest" });
   }, [message, error, pending]);
@@ -81,40 +82,35 @@ export function DataSettings() {
   };
 
   return (
-    <div ref={box} className="field data" role="group" aria-labelledby="data-label" aria-describedby="data-help">
-      <span className="label" id="data-label">
-        Seus dados
-      </span>
-      <div className="choices">
+    <>
+      <Row label="Exportar" help="Salva todos os itens em um arquivo. A cópia não é protegida por senha: guarde em um lugar seguro.">
         <button className="btn" onClick={exportItems}>
           Exportar
         </button>
+      </Row>
+      <Row label="Importar" help="Junta uma cópia aos itens que já estão aqui. Nada é apagado.">
         <button className="btn" ref={importButton} onClick={pick}>
           Importar
         </button>
+      </Row>
+      <div className="data" ref={box}>
+        <div role="status">{message}</div>
+        {error && <RowError id="data-error">{error}</RowError>}
+        {pending && (
+          <>
+            <p className="help">Depois de importar, o Ctrl+Z não volta ao que veio antes.</p>
+            <div className="choices">
+              <button className="btn primary" autoFocus onClick={confirm}>
+                Juntar aos meus itens
+              </button>
+              <button className="btn" onClick={cancel}>
+                Agora não
+              </button>
+            </div>
+          </>
+        )}
       </div>
-      <span className="help" id="data-help">
-        A cópia não é protegida por senha. Guarde em um lugar seguro.
-      </span>
-      <div role="status">{message}</div>
-      {error && (
-        <span className="error" role="alert">
-          {error}
-        </span>
-      )}
-      {pending && (
-        <>
-          <span className="help">Nada daqui é apagado. Depois de importar, o Ctrl+Z não volta ao que veio antes.</span>
-          <div className="choices">
-            <button className="btn primary" autoFocus onClick={confirm}>
-              Juntar aos meus itens
-            </button>
-            <button className="btn" onClick={cancel}>
-              Agora não
-            </button>
-          </div>
-        </>
-      )}
-    </div>
+      <p className="help foot">Ajustes e chaves de IA não vão na cópia.</p>
+    </>
   );
 }

@@ -1,6 +1,6 @@
 import { useLayoutEffect, type RefObject } from "react";
 
-const FOCUSABLE = 'button, input, select, textarea, [href], [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'button, input, select, textarea, summary, [href], [tabindex]:not([tabindex="-1"])';
 
 export function useDialogFocus(ref: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
@@ -22,7 +22,8 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>) {
     const handleTab = (event: KeyboardEvent) => {
       if (event.key !== "Tab") return;
 
-      const focusable = getFocusable();
+      // Num grupo de opções, o Tab só para na marcada.
+      const focusable = getFocusable().filter((element) => !element.matches('[type="radio"]:not(:checked)'));
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       const active = document.activeElement;

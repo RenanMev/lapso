@@ -19,6 +19,9 @@ class Lapso {
   };
   transcript: Answer = { status: 200, body: JSON.stringify({ text: "" }) };
   clipboard = "";
+  microphones: Array<{ id: string; name: string }> = [];
+  /** Por que o sistema recusa um atalho de captura novo. */
+  shortcutError: string | null = null;
   /** As respostas do Rust ao exportar e importar. Um texto é um erro. */
   backup: { saved: number | null; read: object | string | null; imported: object | string } = { saved: null, read: null, imported: {} };
   private readonly db = new DatabaseSync(":memory:");
@@ -81,8 +84,11 @@ class Lapso {
         return false;
       case "get_shortcut_status":
         return { accelerator: "Ctrl+Alt+N", registered: true, error: null, wayland: false };
+      case "set_shortcut":
+        if (this.shortcutError) throw this.shortcutError;
+        return { accelerator: args.accelerator, registered: true, error: null, wayland: false };
       case "list_microphones":
-        return [];
+        return this.microphones;
       case "ai_request":
         return this.ai(args.req);
       case "transcribe_recording":
@@ -166,6 +172,14 @@ function fakeTauri(label: string) {
 
 export const emit = (page: Page, event: string, payload?: unknown) =>
   page.evaluate((args) => (window as any).__TAURI_INTERNALS__.invoke("plugin:event|emit", args), { event, payload });
+
+/** Abre a janela principal nos Ajustes, na seção pedida. */
+export async function settings(open: () => Promise<Page>, section: string): Promise<Page> {
+  const page = await open();
+  await page.keyboard.press("Control+,");
+  await page.getByRole("tab", { name: section }).click();
+  return page;
+}
 
 export const freeze = async (page: Page) => page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
 

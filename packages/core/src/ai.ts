@@ -168,7 +168,7 @@ export interface AiTarget {
   model: string;
 }
 
-/** Os modelos de "Escolher o modelo por mim", do mais barato ao mais caro. Preços conferidos em dezembro de 2026. */
+/** Os modelos de "Escolher por mim", do mais barato ao mais caro. Preços conferidos em dezembro de 2026. */
 export const CHEAPEST: readonly AiTarget[] = [
   ["openai", "gpt-6-luna"],
   ["anthropic", "claude-haiku-5-5"],

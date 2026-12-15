@@ -1,4 +1,4 @@
-import { emit, expect, test, TODAY } from "./lapso";
+import { emit, expect, settings, test, TODAY } from "./lapso";
 
 test("o que se escolhe no aviso vale no app e desfaz", async ({ open, lapso }) => {
   lapso.add({ id: "boleto", title: "Pagar o boleto", date: TODAY, time: "14:20" });
@@ -33,20 +33,29 @@ test("abrir pelo aviso mostra o item, e aviso de item que sumiu não quebra", as
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hoje");
 });
 
-test("os Ajustes guardam como avisar", async ({ open, lapso }) => {
-  const page = await open();
-  await page.keyboard.press("Control+,");
-  const dialog = page.getByRole("dialog", { name: "Ajustes" });
-  await dialog.getByRole("button", { name: "15 min" }).click();
-  await dialog.getByLabel("Mostrar o título no aviso").uncheck();
-  await dialog.getByRole("button", { name: "Salvar" }).click();
-  await expect(dialog).toBeHidden();
-  expect(lapso.settings()).toMatchObject({ notices_on: "1", notices_lead: "15", notices_wait: "1", notices_title: "0" });
+test("os Ajustes guardam como avisar, e a prévia acompanha", async ({ open, lapso }) => {
+  const page = await settings(open, "Avisos");
+  const tab = page.getByRole("tab", { name: "Avisos" });
+  const preview = page.getByRole("status", { name: "Prévia do aviso" });
+  await expect(tab).toContainText("10 min antes");
+  await expect(preview).toContainText("Reunião com a AnaEm 10 min, às 15:0014:50");
+  await page.getByText("15 min", { exact: true }).click();
+  await expect(tab).toContainText("15 min antes");
+  await expect(preview).toContainText("Em 15 min, às 15:0014:45");
+  await page.getByLabel("Mostrar o título no aviso").uncheck();
+  await expect(preview).toContainText("Um compromisso chegando");
+  await expect.poll(() => lapso.settings()).toMatchObject({ notices_on: "1", notices_lead: "15", notices_wait: "1", notices_title: "0" });
 
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Control+,");
-  await expect(dialog.getByRole("button", { name: "15 min" })).toHaveAttribute("aria-pressed", "true");
-  await dialog.getByLabel("Avisar na hora de cada item").uncheck();
-  await expect(dialog.getByRole("button", { name: "15 min" })).toBeHidden();
+  await expect(tab).toContainText("15 min antes");
+  await tab.click();
+  await expect(page.getByLabel("15 min", { exact: true })).toBeChecked();
+  await page.getByLabel("Avisar na hora de cada item").uncheck();
+  await expect(preview).toContainText("Avisos desligados");
+  await expect(tab).toContainText("Desligados");
+  await expect(page.getByLabel("15 min", { exact: true })).toHaveCount(0);
+  await expect.poll(() => lapso.settings()).toMatchObject({ notices_on: "0", notices_lead: "15" });
 });
 
 test("entrar e sair do foco segura e solta os avisos", async ({ open, lapso }) => {

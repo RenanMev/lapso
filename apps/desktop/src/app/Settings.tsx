@@ -1,17 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { OPTIONAL_TOOLS } from "../lib/agent";
 import { invoke } from "@tauri-apps/api/core";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
-import { processQueue } from "../lib/ai";
+import { getAiMode, keyChanged, processQueue, setAiMode, type AiMode } from "../lib/ai";
 import { DEFAULT_VOICE_SHORTCUT, getVoiceSettings, syncVoiceShortcut } from "../lib/audio";
 import { getSetting, setSetting } from "../lib/db";
-import { DEFAULT_NOTICES, LEADS, getNoticeSettings, saveNoticeSettings } from "../lib/notices";
+import { DEFAULT_NOTICES, getNoticeSettings, saveNoticeSettings, type NoticeSettings as Notices } from "../lib/notices";
+import { inOrder } from "../lib/saving";
 import { conflictsWithTyping } from "../lib/shortcut";
-import { AUDIO_AI, AiSettings, TEXT_AI, type AiSettingsHandle } from "./AiSettings";
+import { AUDIO_AI, AiSettings, TEXT_AI, type AiSectionProps, type Route } from "./AiSettings";
 import { AiUses, AutoAi } from "./AutoAi";
 import { DataSettings } from "./DataSettings";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
+import { NoticeSettings } from "./NoticeSettings";
 import { Picker } from "./Picker";
+import { Row, Segmented, SwitchRow } from "./Row";
 import { ShortcutField } from "./ShortcutField";
 import { useDialogFocus } from "./useDialogFocus";
 
@@ -22,42 +25,131 @@ export interface ShortcutStatus {
   wayland: boolean;
 }
 
+const SAVED_MS = 1800;
+
+const TABS = [
+  { id: "general", label: "Geral", icon: "cog", lead: "Como o Lapso abre e como você chama a barra de captura." },
+  { id: "ai", label: "Inteligência artificial", icon: "ai", lead: "Ajuda a entender frases mais complicadas. O Lapso também funciona sem ela." },
+  { id: "voice", label: "Voz", icon: "mic", lead: "Fale em vez de digitar. O texto aparece para você conferir antes de salvar." },
+  { id: "notices", label: "Avisos", icon: "bell", lead: "O Lapso chama você na hora de cada item." },
+  { id: "data", label: "Seus dados", icon: "data", lead: "Seus itens ficam neste computador. Não há conta nem sincronização." },
+] as const satisfies ReadonlyArray<{ id: string; label: string; icon: IconName; lead: string }>;
+type Tab = (typeof TABS)[number]["id"];
+
+const MODES: ReadonlyArray<{ value: AiMode; label: string }> = [
+  { value: "off", label: "Desligada" },
+  { value: "auto", label: "Escolher por mim" },
+  { value: "one", label: "Usar só uma" },
+];
+
+const AI_OFF: Route = { state: "Desligada", out: false, text: "O Lapso entende as frases sozinho, e nada sai do computador." };
+
+const RouteLine = ({ route }: { route: Route | null }) => (
+  <div className={`route${route?.out ? " out" : ""}`} role="status">
+    {route && (
+      <>
+        <Icon name={route.out ? "next" : "lock"} />
+        <span>{route.text}</span>
+      </>
+    )}
+  </div>
+);
+
 export function Settings({ status, onClose }: { status: ShortcutStatus | null; onClose: () => void }) {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   useDialogFocus(dialogRef);
 
-  const ai = useRef<AiSettingsHandle>(null);
-  const audio = useRef<AiSettingsHandle>(null);
-  const [auto, setAuto] = useState<boolean | null>(null);
+  const [tab, setTab] = useState<Tab>("general");
+  const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
+  const messageTimer = useRef<number>(undefined);
+
+  const [mode, setMode] = useState<AiMode | null>(null);
+  const [textRoute, setTextRoute] = useState<Route | null>(null);
+  const [voiceRoute, setVoiceRoute] = useState<Route | null>(null);
+  const [keyVersion, setKeyVersion] = useState(0);
   const [chat, setChat] = useState(false);
   const [toolsOff, setToolsOff] = useState<string[]>([]);
   const [autostart, setAutostart] = useState(false);
+  const [autostartError, setAutostartError] = useState("");
   const [shortcut, setShortcut] = useState(status?.accelerator ?? "");
   const [shortcutError, setShortcutError] = useState<string | null>(null);
-  const [notices, setNotices] = useState(DEFAULT_NOTICES);
+  const [notices, setNotices] = useState<Notices | null>(null);
   const [mic, setMic] = useState("");
   const [mics, setMics] = useState<Array<{ id: string; name: string }>>([]);
   const [voiceShortcut, setVoiceShortcut] = useState(DEFAULT_VOICE_SHORTCUT);
   const [voiceError, setVoiceError] = useState<string | null>(null);
 
+  useLayoutEffect(() => tabRefs.current.general?.focus(), []);
+
   useEffect(() => {
-    getSetting("ai_auto").then((v) => setAuto(v === "1"));
-    getSetting("ai_chat").then((v) => setChat(v === "1"));
-    getSetting("ai_tools_off").then((v) => setToolsOff(v ? v.split(",") : []));
-    isEnabled().then(setAutostart).catch(() => setAutostart(false));
-    getNoticeSettings().then(setNotices);
-    getVoiceSettings().then((v) => {
-      setMic(v.mic);
-      setVoiceShortcut(v.shortcut);
+    // Quem reabre logo depois de mudar algo espera a mudança anterior ser salva.
+    void inOrder(async () => {
+      setMode(await getAiMode());
+      setChat((await getSetting("ai_chat")) === "1");
+      setToolsOff((await getSetting("ai_tools_off"))?.split(",").filter(Boolean) ?? []);
+      setNotices(await getNoticeSettings());
+      const voice = await getVoiceSettings();
+      setMic(voice.mic);
+      setVoiceShortcut(voice.shortcut);
     });
+    isEnabled().then(setAutostart).catch(() => setAutostart(false));
     invoke<typeof mics>("list_microphones").then(setMics, () => {});
+    return () => window.clearTimeout(messageTimer.current);
   }, []);
+
+  useLayoutEffect(() => {
+    mainRef.current!.scrollTop = 0;
+  }, [tab]);
+
+  const say = (text: string, failed = false) => {
+    setMessage({ text, failed });
+    window.clearTimeout(messageTimer.current);
+    messageTimer.current = window.setTimeout(() => setMessage(null), failed ? SAVED_MS * 3 : SAVED_MS);
+  };
+
+  const save: AiSectionProps["onSave"] = (work, text = "Salvo") =>
+    inOrder(work).then(
+      () => {
+        if (text) say(text);
+      },
+      (e) => {
+        console.warn("Falha ao salvar os ajustes", e);
+        say("Não deu pra salvar. Tente de novo.", true);
+      },
+    );
+
+  /** O atalho de voz só fica ligado enquanto há um serviço pronto para ouvir. */
+  const syncVoice = () =>
+    syncVoiceShortcut().then(
+      () => setVoiceError(null),
+      (e) => setVoiceError(`Não deu pra ligar este atalho: ${String(e)}`),
+    );
+
+  const saveVoice: AiSectionProps["onSave"] = (work, text) =>
+    save(async () => {
+      await work();
+      await syncVoice();
+    }, text);
+
+  const onKey: AiSectionProps["onKey"] = async (baseUrl, saved) => {
+    await saveVoice(() => keyChanged(baseUrl, saved), saved ? "Chave salva" : "Chave removida");
+    setKeyVersion((v) => v + 1);
+  };
+
+  const changeMode = (next: AiMode) => {
+    setTextRoute(null);
+    setMode(next);
+    void save(() => setAiMode(next));
+  };
 
   const changeShortcut = async (accel: string) => {
     try {
       const s = await invoke<ShortcutStatus>("set_shortcut", { accelerator: accel });
       setShortcut(s.accelerator);
       setShortcutError(null);
+      say("Salvo");
     } catch (err) {
       setShortcutError(`Não deu pra usar ${accel}: ${String(err)}`);
     }
@@ -65,97 +157,121 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
 
   const changeVoiceShortcut = (accel: string) => {
     if (accel === shortcut || conflictsWithTyping(accel)) return setVoiceError(`${accel} já tem outro uso.`);
-    setVoiceShortcut(accel);
-    setVoiceError(null);
+    void inOrder(() => syncVoiceShortcut(accel)).then(
+      () => {
+        setVoiceShortcut(accel);
+        setVoiceError(null);
+        void save(() => setSetting("audio_shortcut", accel));
+      },
+      (err) => setVoiceError(`Não deu pra usar ${accel}: ${String(err)}`),
+    );
   };
 
-  const save = async () => {
-    if (!(await ai.current?.save()) || !(await audio.current?.save())) return;
-    await setSetting("ai_auto", auto ? "1" : "0");
-    await setSetting("ai_chat", chat ? "1" : "0");
-    await setSetting("ai_tools_off", toolsOff.join(","));
-    await saveNoticeSettings(notices);
-    await setSetting("audio_mic", mic);
+  const changeAutostart = async (on: boolean) => {
+    setAutostart(on);
+    setAutostartError("");
     try {
-      await syncVoiceShortcut(voiceShortcut);
-    } catch (err) {
-      return setVoiceError(`Não deu pra usar ${voiceShortcut}: ${String(err)}`);
-    }
-    await setSetting("audio_shortcut", voiceShortcut);
-    try {
-      if (autostart) await enable();
-      else await disable();
+      await (on ? enable() : disable());
+      say("Salvo");
     } catch {
-      // Em desenvolvimento o autostart pode falhar; não impede salvar o resto.
+      setAutostart(!on);
+      setAutostartError("O sistema não deixou mudar isso agora.");
     }
-    onClose();
-    processQueue();
   };
 
-  return (
-    <div
-      className="overlay"
-      onMouseDown={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-    >
-      <div
-        className="dialog"
-        ref={dialogRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Ajustes"
-        onMouseDown={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") onClose();
-          e.stopPropagation();
-        }}
-      >
-        <h2>Ajustes</h2>
+  const close = () => {
+    // Um endereço digitado só é salvo ao sair do campo.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    onClose();
+    void inOrder(async () => void processQueue());
+  };
 
-        <ShortcutField label="Atalho de captura" value={shortcut} error={shortcutError} onRecord={changeShortcut}>
-          {status?.wayland && (
-            <span className="help">
-              No Wayland, se o atalho não disparar, crie um atalho do sistema que rode <code>lapso --capture</code>, ou <code>lapso --voice</code> para falar.
-            </span>
-          )}
-        </ShortcutField>
+  const move = (e: React.KeyboardEvent) => {
+    const last = TABS.length - 1;
+    const i = TABS.findIndex((t) => t.id === tab);
+    const to = { ArrowDown: i === last ? 0 : i + 1, ArrowUp: i === 0 ? last : i - 1, Home: 0, End: last }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    setTab(TABS[to]!.id);
+    tabRefs.current[TABS[to]!.id]?.focus();
+  };
 
-        {auto === false && <AiSettings ref={ai} kind={TEXT_AI} />}
-        {auto && <AutoAi ref={ai} />}
-        <label className="check-field">
-          <input type="checkbox" checked={!!auto} onChange={(e) => setAuto(e.target.checked)} />
-          Escolher o modelo por mim
-        </label>
-        <div className="field">
-          <label className="check-field">
-            <input type="checkbox" checked={chat} onChange={(e) => setChat(e.target.checked)} aria-describedby="chat-help" />
-            Conversar e mudar meus itens
-          </label>
-          <span className="help" id="chat-help">
-            Para pedidos como “joga o resto pra amanhã”. A IA passa a receber os títulos e horários dos seus itens.
-          </span>
-          {chat &&
-            OPTIONAL_TOOLS.map((t) => (
-              <label key={t.id} className="check-field sub">
-                <input
-                  type="checkbox"
+  const states: Partial<Record<Tab, string>> = {
+    ai: mode === "off" ? AI_OFF.state : textRoute?.state,
+    voice: voiceRoute?.state,
+    notices: notices ? (notices.on ? `${notices.lead} min antes` : "Desligados") : undefined,
+  };
+  const section = { version: keyVersion, onKey };
+
+  const content: Record<Tab, ReactNode> = {
+    general: (
+      <>
+        <ShortcutField
+          label="Atalho de captura"
+          value={shortcut}
+          help="Abre a barra de qualquer app. Clique para trocar."
+          error={shortcutError}
+          onRecord={changeShortcut}
+        />
+        <SwitchRow
+          id="autostart"
+          label="Abrir junto com o sistema"
+          checked={autostart}
+          error={autostartError}
+          onChange={(on) => void changeAutostart(on)}
+        />
+        {status?.wayland && (
+          <p className="help foot">
+            No Wayland, se o atalho não disparar, crie um atalho do sistema que rode <code>lapso --capture</code>, ou <code>lapso --voice</code> para falar.
+          </p>
+        )}
+      </>
+    ),
+    ai: (
+      <>
+        <Segmented name="ai-mode" label="Uso da IA" value={mode} options={MODES} onChange={changeMode} />
+        <RouteLine route={mode === "off" ? AI_OFF : textRoute} />
+        {mode === "auto" && <AutoAi {...section} onSave={save} onRoute={setTextRoute} />}
+        {mode === "one" && <AiSettings {...section} kind={TEXT_AI} onSave={save} onRoute={setTextRoute} />}
+        {(mode === "auto" || mode === "one") && (
+          <>
+            <h3>Conversa</h3>
+            <SwitchRow
+              id="ai-chat"
+              label="Conversar e mudar meus itens"
+              help="Para pedidos como “joga o resto pra amanhã”. A IA passa a receber os títulos e horários dos seus itens."
+              checked={chat}
+              onChange={(on) => {
+                setChat(on);
+                void save(() => setSetting("ai_chat", on ? "1" : "0"));
+              }}
+            />
+            {chat &&
+              OPTIONAL_TOOLS.map((t) => (
+                <SwitchRow
+                  key={t.id}
+                  sub
+                  id={`ai-tool-${t.id}`}
+                  label={t.label}
                   checked={!toolsOff.includes(t.id)}
-                  onChange={(e) => setToolsOff(e.target.checked ? toolsOff.filter((x) => x !== t.id) : [...toolsOff, t.id])}
+                  onChange={(on) => {
+                    const next = on ? toolsOff.filter((x) => x !== t.id) : [...toolsOff, t.id];
+                    setToolsOff(next);
+                    void save(() => setSetting("ai_tools_off", next.join(",")));
+                  }}
                 />
-                {t.label}
-              </label>
-            ))}
-        </div>
-        <AiUses />
-        <hr />
-        <AiSettings ref={audio} kind={AUDIO_AI}>
-          <div className="field">
-            <label id="mic-label" htmlFor="mic">
-              Microfone
-            </label>
+              ))}
+            <AiUses />
+          </>
+        )}
+      </>
+    ),
+    voice: (
+      <>
+        <RouteLine route={voiceRoute} />
+        <AiSettings {...section} kind={AUDIO_AI} onSave={saveVoice} onRoute={setVoiceRoute}>
+          <h3>Microfone</h3>
+          <Row wide label="Entrada de som" labelId="mic-label" htmlFor="mic">
             <Picker
               id="mic"
               labelId="mic-label"
@@ -168,59 +284,85 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
               icon={() => <Icon name="mic" />}
               placeholder="Microfone"
               empty="Nenhum microfone com esse nome"
-              onChange={setMic}
+              onChange={(next) => {
+                setMic(next);
+                void save(() => setSetting("audio_mic", next));
+              }}
             />
-          </div>
-          <ShortcutField label="Atalho para falar" value={voiceShortcut} error={voiceError} onRecord={changeVoiceShortcut}>
-            <span className="help">Abre a barra já ouvindo, de qualquer app. Aperte de novo para terminar.</span>
-          </ShortcutField>
+          </Row>
+          <ShortcutField
+            label="Atalho para falar"
+            value={voiceShortcut}
+            help="Abre a barra já ouvindo, de qualquer app. Aperte de novo para terminar."
+            error={voiceError}
+            onRecord={changeVoiceShortcut}
+          />
         </AiSettings>
-        <hr />
+      </>
+    ),
+    notices: (
+      <NoticeSettings
+        value={notices ?? DEFAULT_NOTICES}
+        onChange={(next) => {
+          setNotices(next);
+          void save(() => saveNoticeSettings(next));
+        }}
+      />
+    ),
+    data: <DataSettings />,
+  };
 
-        <label className="check-field">
-          <input type="checkbox" checked={notices.on} onChange={(e) => setNotices({ ...notices, on: e.target.checked })} />
-          Avisar na hora de cada item
-        </label>
-        {notices.on && (
-          <>
-            <div className="field" role="group" aria-label="Avisar eventos quanto tempo antes">
-              <label>Antes de cada evento</label>
-              <div className="choices">
-                {LEADS.map((lead) => (
-                  <button key={lead} className="btn" aria-pressed={notices.lead === lead} onClick={() => setNotices({ ...notices, lead })}>
-                    {lead} min
-                  </button>
-                ))}
-              </div>
-            </div>
-            <label className="check-field">
-              <input type="checkbox" checked={notices.wait} onChange={(e) => setNotices({ ...notices, wait: e.target.checked })} />
-              Em foco, deixar lembretes e tarefas para o fim
-            </label>
-            <label className="check-field">
-              <input type="checkbox" checked={notices.title} onChange={(e) => setNotices({ ...notices, title: e.target.checked })} />
-              Mostrar o título no aviso
-            </label>
-          </>
-        )}
-        <hr />
-
-        <label className="check-field">
-          <input type="checkbox" checked={autostart} onChange={(e) => setAutostart(e.target.checked)} />
-          Abrir junto com o sistema
-        </label>
-        <hr />
-
-        <DataSettings />
-
-        <div className="dialog-actions">
-          <button className="btn" onClick={onClose}>
-            Cancelar
-          </button>
-          <button className="btn primary" onClick={save}>
-            Salvar
-          </button>
+  return (
+    <div
+      className="settings"
+      ref={dialogRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Ajustes"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") close();
+        e.stopPropagation();
+      }}
+    >
+      <div className="side">
+        <button className="nav back" onClick={close}>
+          <Icon name="back" /> Voltar <span className="k">Esc</span>
+        </button>
+        <div role="tablist" aria-label="Seções" aria-orientation="vertical" onKeyDown={move}>
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              ref={(el) => {
+                tabRefs.current[t.id] = el;
+              }}
+              role="tab"
+              id={`tab-${t.id}`}
+              className={`nav${tab === t.id ? " on" : ""}`}
+              aria-selected={tab === t.id}
+              aria-controls={`panel-${t.id}`}
+              tabIndex={tab === t.id ? 0 : -1}
+              onClick={(e) => {
+                setTab(t.id);
+                e.currentTarget.focus();
+              }}
+            >
+              <Icon name={t.icon} /> {t.label} <small>{states[t.id]}</small>
+            </button>
+          ))}
         </div>
+      </div>
+      <div className="settings-main" ref={mainRef}>
+        {TABS.map((t) => (
+          <section key={t.id} role="tabpanel" id={`panel-${t.id}`} aria-labelledby={`title-${t.id}`} hidden={tab !== t.id}>
+            <h2 id={`title-${t.id}`}>{t.label}</h2>
+            <p className="lead">{t.lead}</p>
+            {content[t.id]}
+          </section>
+        ))}
+      </div>
+      <div className={`save-status${message ? " on" : ""}${message?.failed ? " error" : ""}`} role="status">
+        {message?.text}
       </div>
     </div>
   );

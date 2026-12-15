@@ -27,9 +27,48 @@ export async function getAiConfig(id?: "ai" | "audio"): Promise<AiConfig | null>
   return provider && model && baseUrl ? { provider, model, baseUrl } : null;
 }
 
+/** Enquanto grava, o endereço fica vazio: uma captura nessa hora não mistura um serviço com o endereço de outro. */
+export async function saveAi(id: "ai" | "audio", { provider, model, baseUrl }: AiTarget): Promise<void> {
+  await setSetting(`${id}_url`, "");
+  await setSetting(`${id}_provider`, provider);
+  await setSetting(`${id}_model`, model);
+  await setSetting(`${id}_url`, baseUrl);
+}
+
+/** A chave de um serviço vale para texto e voz: sem ela, ele deixa de ser usado nos dois. */
+export async function keyChanged(baseUrl: string, saved: boolean): Promise<void> {
+  for (const [id, providers] of [["ai", AI_PROVIDERS], ["audio", AUDIO_PROVIDERS]] as const) {
+    const provider = await getSetting(`${id}_provider`);
+    const uses = providers.some((p) => p.id === provider && p.kind === "cloud" && p.baseUrl === baseUrl);
+    if (uses) await setSetting(`${id}_url`, saved ? baseUrl : "");
+  }
+  const on = await getSetting("ai_auto_on");
+  if (saved || !on) return;
+  const gone = CHEAPEST.find((t) => t.baseUrl === baseUrl)?.provider;
+  await setSetting("ai_auto_on", on.split(",").filter((p) => p !== gone).join(","));
+}
+
+/** Desligada, o Lapso escolhe entre as chaves salvas, ou só um serviço. */
+export type AiMode = "off" | "auto" | "one";
+
+export async function getAiMode(): Promise<AiMode> {
+  const [off, auto, provider] = await Promise.all(["ai_off", "ai_auto", "ai_provider"].map(getSetting));
+  if (off === "1") return "off";
+  if (auto === "1") return "auto";
+  return provider ? "one" : "off";
+}
+
+/** Desligar não esquece o serviço nem as chaves. */
+export async function setAiMode(mode: AiMode): Promise<void> {
+  if (mode !== "off") await setSetting("ai_auto", mode === "auto" ? "1" : "0");
+  await setSetting("ai_off", mode === "off" ? "1" : "0");
+}
+
 /** As IAs de texto, na ordem em que devem ser tentadas. */
 export async function getTextAis(): Promise<AiConfig[]> {
-  if ((await getSetting("ai_auto")) !== "1") {
+  const mode = await getAiMode();
+  if (mode === "off") return [];
+  if (mode === "one") {
     const config = await getAiConfig();
     return config ? [config] : [];
   }
