@@ -68,6 +68,8 @@ export interface Item extends ParsedItem {
   spentSec: number;
   /** Evento depois do qual a tarefa foi encaixada. Se ele muda de horário, ela vai junto. */
   afterId: string | null;
+  /** O texto da nota, além do título. */
+  body: string | null;
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;

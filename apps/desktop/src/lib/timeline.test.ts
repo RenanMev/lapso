@@ -26,6 +26,7 @@ const item = (id: string, time: string, durationMin: number | null = null): Item
   moment: null,
   leadMin: null,
   afterId: null,
+  body: null,
 });
 
 const lanes = (items: Item[]) => timeline(items, at(8)).blocks.map((b) => `${b.item.id} ${b.lane + 1}/${b.lanes}`);

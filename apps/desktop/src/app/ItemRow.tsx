@@ -36,7 +36,7 @@ interface Props {
 function hints(item: Item, view: View): Array<[string, string]> {
   if (item.status === "done") return [["X", "reabrir"]];
   if (view === "upcoming") return [["X", "concluir"], ["E", "editar"], ["T", "trazer pra hoje"]];
-  if (view === "notes") return [["X", "concluir"], ["E", "editar"]];
+  if (view === "notes") return [["↵", "abrir"], ["X", "concluir"], ["E", "editar"]];
   return [["F", "focar"], ["X", "concluir"], ["D", "adiar"], ["E", "editar"]];
 }
 
@@ -141,6 +141,7 @@ export function ItemRow({ item, view, now, today, focus, behind, decide, selecte
       ) : (
         <span className="ti" onDoubleClick={onEdit}>
           {item.title}
+          {view === "notes" && item.body?.trim() && <span className="body">{item.body.trim().split("\n")[0]}</span>}
         </span>
       )}
       <span className="end">

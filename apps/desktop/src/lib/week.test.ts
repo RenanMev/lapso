@@ -27,6 +27,7 @@ const item = (id: string, offset: number, overrides: Partial<Item> = {}): Item =
   moment: null,
   leadMin: null,
   afterId: null,
+  body: null,
   ...overrides,
 });
 

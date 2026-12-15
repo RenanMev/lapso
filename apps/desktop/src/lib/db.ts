@@ -51,6 +51,7 @@ interface Row {
   moment: string | null;
   lead_min: number | null;
   after_id: string | null;
+  body: string | null;
 }
 
 const toItem = (r: Row): Item => ({
@@ -75,6 +76,7 @@ const toItem = (r: Row): Item => ({
   moment: r.moment,
   leadMin: r.lead_min,
   afterId: r.after_id,
+  body: r.body,
 });
 
 /**
@@ -136,6 +138,7 @@ function newItem(captureId: string, raw: string, p: ParsedItem, aiStatus: AiStat
     completedAt: null,
     spentSec: 0,
     afterId: null,
+    body: null,
   };
 }
 
@@ -178,7 +181,7 @@ export async function saveRawToInbox(raw: string): Promise<Item> {
 }
 
 /**
- * Grava o estado completo de um item (usado para editar e para desfazer).
+ * Grava o estado completo de um item (usado para editar e para desfazer), menos o texto da nota.
  * Devolve `false` quando o id não existe mais (ex.: a IA trocou o lote).
  */
 export async function writeItem(item: Item): Promise<boolean> {
@@ -193,6 +196,14 @@ export async function writeItem(item: Item): Promise<boolean> {
       item.updatedAt, item.completedAt, item.moment, item.afterId, item.leadMin,
     ],
   );
+  return result.rowsAffected > 0;
+}
+
+/** Grava só o texto da nota: ele muda a cada tecla, e o item que está na tela pode ter uma versão antiga. */
+export async function writeBody(id: string, body: string | null): Promise<boolean> {
+  const result = await (await db()).execute(`UPDATE items SET body=$2, user_edited=1, updated_at=$3 WHERE id=$1`, [
+    id, body, new Date().toISOString(),
+  ]);
   return result.rowsAffected > 0;
 }
 

@@ -300,6 +300,11 @@ fn migrations() -> Vec<Migration> {
         description: "add_lead_min",
         sql: r#"ALTER TABLE items ADD COLUMN lead_min INTEGER;"#,
         kind: MigrationKind::Up,
+    }, Migration {
+        version: 5,
+        description: "add_body",
+        sql: r#"ALTER TABLE items ADD COLUMN body TEXT;"#,
+        kind: MigrationKind::Up,
     }]
 }
 

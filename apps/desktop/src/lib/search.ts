@@ -18,7 +18,7 @@ export interface Entry {
 export const searchIndex = (items: Item[]): Entry[] =>
   items.map((item) => {
     const title = normalize(item.title);
-    return { item, title, text: `${title} ${normalize(item.raw)}` };
+    return { item, title, text: `${title} ${normalize(item.raw)} ${normalize(item.body ?? "")}` };
   });
 
 const passes = (i: Item, filter: SearchFilter, discarded: boolean) => {
@@ -50,6 +50,9 @@ export function search(index: Entry[], query: string, filter: SearchFilter, disc
     .map((r) => r.item);
 }
 
+/** "2 dez". */
+export const dayAndMonth = (date: string) => formatDayLong(date).split(", ")[1]!.replace(" de ", " ");
+
 /** "hoje 19:00", "concluída 2 dez" ou "Inbox". */
 export function resultWhen(i: Item, today: string): string {
   if (i.status === "open") {
@@ -61,6 +64,6 @@ export function resultWhen(i: Item, today: string): string {
   const day = toISODate(new Date((done && i.completedAt) || i.updatedAt));
   const near = Math.abs(daysBetween(day, today)) <= 1;
   const year = day.slice(0, 4) === today.slice(0, 4) ? "" : ` ${day.slice(0, 4)}`;
-  return `${word} ${near ? formatDay(day, today) : formatDayLong(day).split(", ")[1]!.replace(" de ", " ") + year}`;
+  return `${word} ${near ? formatDay(day, today) : dayAndMonth(day) + year}`;
 }
 
