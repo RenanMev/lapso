@@ -102,9 +102,9 @@ async function mutate(one: string, many: string, target: Target, change: (i: Ite
 const today = () => toISODate(new Date());
 const tomorrow = () => toISODate(addDays(new Date(), 1));
 
-/** Numa seleção misturada, conclui os que faltam. */
+/** Numa seleção misturada, conclui os que faltam. O que foi descartado volta a ficar aberto. */
 export const toggleDone = (target: Target) => {
-  const open = [target].flat().filter((i) => i.status !== "done");
+  const open = [target].flat().filter((i) => i.status === "open");
   return open.length
     ? mutate("Concluído", "concluídos", open, () => ({ status: "done", completedAt: new Date().toISOString() }))
     : mutate("Reaberto", "reabertos", target, () => ({ status: "open", completedAt: null }));

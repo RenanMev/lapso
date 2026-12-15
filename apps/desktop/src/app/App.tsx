@@ -83,7 +83,9 @@ export function App() {
   const now = useNow();
   const today = toISODate(now);
 
-  const reload = useCallback(() => loadItems().then(setItems), []);
+  const revealed = useRef(revealedId);
+  revealed.current = revealedId;
+  const reload = useCallback(() => loadItems(revealed.current).then(setItems), []);
 
   // Dados, fila da IA e status do atalho.
   useEffect(() => {
@@ -219,7 +221,8 @@ export function App() {
       const label = await persist(fn(list));
       if (label === null) return;
       setMarks(NO_MARKS);
-      if (neighbor) setSelectedId(neighbor.id);
+      // Pela busca, o item pode nem estar nesta tela: aí a seleção fica onde está.
+      if (neighbor && last >= 0) setSelectedId(neighbor.id);
       showToast(label);
     },
     [targets, nav, persist, showToast],
@@ -255,6 +258,11 @@ export function App() {
       setRevealedId(target.revealedId);
       setArea(null);
       setSelectedId(item.id);
+      if (item.status === "done") {
+        // Um concluído antigo não está na memória, e a seção dele começa fechada.
+        setItems((list) => (list.some((i) => i.id === item.id) ? list : [...list, item]));
+        setCollapsed((c) => new Set([...c].filter((id) => id !== "done")));
+      }
     },
     [goTo],
   );
@@ -565,14 +573,23 @@ export function App() {
     return slot ? [toHHMM(slot.start)] : [];
   };
 
+  /** Pela busca, o item é mostrado antes de editar. */
+  const editItem = (item: Item) => {
+    if (paletteOpen) {
+      setPaletteOpen(false);
+      showItem(item);
+    }
+    setEditingId(item.id);
+  };
+
   const menuEntries = (list: Item[], selection: string): MenuEntry[] => {
     /** O item, quando é um só: editar e focar não valem para vários. */
     const item = list.length === 1 ? list[0]! : null;
     const all = (test: (i: Item) => boolean) => list.every(test);
-    return [
+    const entries: MenuEntry[] = [
       { id: "copy", label: "Copiar", keys: keysOf("copy"), run: () => (selection ? writeText(selection) : copy(list)) },
       { id: "copy-when", label: "Copiar com data e hora", keys: keysOf("copy-when"), run: () => copy(list, true) },
-      ...(item ? [{ id: "edit", label: "Editar", keys: "E", run: () => setEditingId(item.id) }] : []),
+      ...(item ? [{ id: "edit", label: "Editar", keys: "E", run: () => editItem(item) }] : []),
       {
         id: "time",
         label: "Hora",
@@ -643,10 +660,12 @@ export function App() {
           run: () => act(actions.setType(type), list),
         })),
       },
-      ...(item?.status === "open" ? [{ id: "focus", label: "Focar", keys: keysOf("focus"), run: () => setFocused(item) }] : []),
-      { id: "done", label: all((i) => i.status === "done") ? "Reabrir" : "Concluir", keys: keysOf("done"), run: () => act(actions.toggleDone, list) },
+      ...(item?.status === "open" ? [{ id: "focus", label: "Focar", keys: keysOf("focus"), run: () => (setPaletteOpen(false), setFocused(item)) }] : []),
+      { id: "done", label: all((i) => i.status !== "open") ? "Reabrir" : "Concluir", keys: keysOf("done"), run: () => act(actions.toggleDone, list) },
       { id: "discard", label: all((i) => i.inInbox) ? "Descartar" : "Excluir", keys: keysOf(all((i) => i.inInbox) ? "drop" : "discard"), run: () => act(actions.discard, list) },
     ];
+    // Do que foi descartado, só dá para copiar ou trazer de volta.
+    return all((i) => i.status === "discarded") ? entries.filter((e) => ["copy", "copy-when", "done"].includes(e.id)) : entries;
   };
 
   const subtitle = { today: dayText(today, today), inbox: "incertos ou sem data", upcoming: "7 dias", notes: "ideias e anotações" }[view];
@@ -854,7 +873,11 @@ export function App() {
           {paletteOpen && (
             <Palette
               actions={paletteActions}
-              items={items.filter((i) => i.status === "open")}
+              items={items}
+              today={today}
+              onToggle={(item) => change(actions.toggleDone, [item])}
+              onCopy={(item) => copy([item])}
+              onMenu={(item, at) => openMenu([item], at)}
               onClose={() => setPaletteOpen(false)}
               onPickItem={showItem}
             />
