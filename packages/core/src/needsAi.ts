@@ -1,3 +1,4 @@
+import { maskLinks } from "./links";
 import { EVENT_WORDS, normalize } from "./parser";
 import type { ParsedItem } from "./types";
 
@@ -18,10 +19,10 @@ const DOUBT = new RegExp(
 
 export function needsAi(text: string, items: ParsedItem[]): boolean {
   if (!/\s/.test(text.trim())) return false;
-  if (MISREAD.test(normalize(text))) return true;
+  if (MISREAD.test(normalize(maskLinks(text)))) return true;
   return items.some(({ type, title, confidence }) => {
     if (confidence < SURE) return true;
     if (type === "note") return false;
-    return title.split(/\s+/).length > MAX_WORDS || DOUBT.test(normalize(title));
+    return title.split(/\s+/).length > MAX_WORDS || DOUBT.test(normalize(maskLinks(title)));
   });
 }

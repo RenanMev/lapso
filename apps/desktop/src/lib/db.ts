@@ -112,14 +112,14 @@ export async function loadByIds(ids: string[]): Promise<Item[]> {
 
 const INSERT_ITEMS = `INSERT INTO items
   (id, capture_id, raw, type, title, date, time, duration_min, area, confidence,
-   status, in_inbox, ai_status, ai_attempts, user_edited, created_at, updated_at, completed_at, moment, lead_min)`;
+   status, in_inbox, ai_status, ai_attempts, user_edited, created_at, updated_at, completed_at, moment, lead_min, body)`;
 
 function itemValues(item: Item) {
   return [
     item.id, item.captureId, item.raw, item.type, item.title, item.date, item.time,
     item.durationMin, item.area, item.confidence, item.status, item.inInbox ? 1 : 0,
     item.aiStatus, 0, item.userEdited ? 1 : 0, item.createdAt, item.updatedAt,
-    item.completedAt, item.moment, item.leadMin,
+    item.completedAt, item.moment, item.leadMin, item.body,
   ];
 }
 
@@ -138,7 +138,7 @@ function newItem(captureId: string, raw: string, p: ParsedItem, aiStatus: AiStat
     completedAt: null,
     spentSec: 0,
     afterId: null,
-    body: null,
+    body: p.body ?? null,
   };
 }
 
@@ -163,7 +163,8 @@ export async function saveCaptures(captures: NewCapture[]): Promise<Item[]> {
      SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, value ->> 4,
             value ->> 5, value ->> 6, value ->> 7, value ->> 8, value ->> 9,
             value ->> 10, value ->> 11, value ->> 12, value ->> 13, value ->> 14,
-            value ->> 15, value ->> 16, value ->> 17, value ->> 18, value ->> 19
+            value ->> 15, value ->> 16, value ->> 17, value ->> 18, value ->> 19,
+            value ->> 20
      FROM json_each($1)`,
     [JSON.stringify(items.map((item) => itemValues(item)))],
   );
@@ -275,6 +276,7 @@ export async function applyAiResult(captureId: string, parsed: ParsedItem[]): Pr
     leadMin: p.leadMin,
     area: p.area,
     confidence: p.confidence,
+    body: p.body ?? null,
     inInbox: needsInbox(p),
   }));
   await invoke("apply_ai_result", { captureId, items });

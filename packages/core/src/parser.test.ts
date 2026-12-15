@@ -252,3 +252,22 @@ describe("momento", () => {
     expect(one("pagar o boleto depois de amanhã")).toMatchObject({ title: "Pagar o boleto", date: "2026-12-10" });
   });
 });
+
+describe("links", () => {
+  it.each([
+    ["link projeto:https://exemplo.com/p/4377f4d38da3?v=8170b7b2", "Link projeto:https://exemplo.com/p/4377f4d38da3?v=8170b7b2"],
+    ["link projeto: https://exemplo.com/p/43?v=81", "Link projeto: https://exemplo.com/p/43?v=81"],
+    ["ler https://exemplo.com/05/11/noticia", "Ler https://exemplo.com/05/11/noticia"],
+    ["ver https://exemplo.com/a;b=1?t=15:30&p=em-2-dias", "Ver https://exemplo.com/a;b=1?t=15:30&p=em-2-dias"],
+    ["https://exemplo.com/Doc-", "https://exemplo.com/Doc-"],
+  ])("não lê data nem corta dentro do link: %s", (text, title) => {
+    expect(parse(text, { now: new Date("2026-12-10T14:21:00") })).toMatchObject([{ title, date: null, time: null }]);
+  });
+
+  it("a frase em volta do link continua valendo", () => {
+    expect(parse("revisar https://exemplo.com/reuniao/15h amanhã, ligar pra Ana", { now: new Date("2026-12-10T14:21:00") })).toMatchObject([
+      { type: "task", title: "Revisar https://exemplo.com/reuniao/15h", date: "2026-12-11", time: null },
+      { type: "task", title: "Ligar pra Ana" },
+    ]);
+  });
+});

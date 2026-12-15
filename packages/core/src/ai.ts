@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { fromISODate, toISODate } from "./dates";
+import { keepLinks } from "./keepLinks";
 import { MAX_LEAD } from "./parser";
 import {
   AREAS,
@@ -22,6 +23,7 @@ Tipos:
 Regras:
 - Uma frase pode ter vários itens: "reunião amanhã 15h e lembrar de mandar a proposta" vira um evento e um lembrete. Separe só quando forem coisas diferentes; "comprar pão, leite e ovos" é um item só.
 - title: curto, em português, começando com maiúscula, sem a data e a hora e sem "lembrar de". Preserve nomes próprios e gírias da pessoa ("boleto da net").
+- Links: quando puser um link no title, copie igual ao texto, sem resumir, cortar nem mudar nenhum caractere. Em note, o title diz do que se trata e não precisa do link.
 - date: YYYY-MM-DD, resolvida a partir de "agora". "quinta" é a próxima quinta; se hoje é quinta, é a da semana que vem, a não ser que diga "hoje" ou "nesta". Sem data no texto: null. Se a frase dá a data só para o primeiro item e os outros claramente pertencem ao mesmo contexto, repita a data.
 - time: HH:MM em 24h ou null. "às 3" sem período é 15:00. "de manhã" 09:00, "à tarde" 15:00, "à noite" 20:00.
 - "daqui a 15 min", "daq 15 min" e "em 15 min" dizem quando começa: some a "agora" e preencha date e time. Não é duração.
@@ -278,7 +280,7 @@ export async function classifyWithAi(http: AiHttp, t: AiTarget, req: ClassifyReq
     if (res.status !== 200) throw new AiHttpError(res.status);
     knownFormat.set(cacheKey, i);
     const text = isAnthropic(t) ? anthropicText(json(res.body)) : openAiText(json(res.body));
-    return sanitize(parseAiItems(text)).map((it) => (it.time ? { ...it, date: it.date ?? req.now.slice(0, 10) } : it));
+    return keepLinks(sanitize(parseAiItems(text)), req.text).map((it) => (it.time ? { ...it, date: it.date ?? req.now.slice(0, 10) } : it));
   }
 }
 

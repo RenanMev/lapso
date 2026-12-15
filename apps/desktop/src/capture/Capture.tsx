@@ -98,7 +98,7 @@ function destinationText(item: ParsedItem, today: string): string {
   return `Inbox · ${why}`;
 }
 
-const cardText = (item: ParsedItem, today: string) => [item.type, item.title, when(item, today), destinationText(item, today)].join("|");
+const cardText = (item: ParsedItem, today: string) => [item.type, item.title, item.body, when(item, today), destinationText(item, today)].join("|");
 
 export function Capture() {
   const [text, setText] = useState("");
@@ -527,6 +527,7 @@ export function Capture() {
                       >
                         <span className="dot" role="img" aria-label={TYPE_LABEL[item.type]} title={TYPE_LABEL[item.type]} />
                         <span className="ti">{item.title}</span>
+                        {item.body && <span className="bd">{item.body.replace(/\n/g, " · ")}</span>}
                         <span className="sb">{item.time ? <b>{when(item, today)}</b> : when(item, today)}</span>
                         <span className="dest">
                           <Icon name="arrow" />

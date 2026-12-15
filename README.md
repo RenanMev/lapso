@@ -13,7 +13,7 @@
   <img src="docs/imagens/captura.gif" width="720" alt="Na barra do Lapso, a frase “dentista amanhã 10h e lembrar de pagar o boleto hoje” vira dois itens: um evento em Próximos e um lembrete em Hoje.">
 </p>
 
-Um atalho abre a barra por cima de qualquer app. Você escreve do jeito que vier, aperta `Enter` e volta ao que estava fazendo. O Lapso separa o texto em tarefas, eventos, lembretes e notas, e guarda cada um no lugar certo. Se colar uma lista, cada linha vira um item.
+Um atalho abre a barra por cima de qualquer app. Você escreve do jeito que vier, aperta `Enter` e volta ao que estava fazendo. O Lapso separa o texto em tarefas, eventos, lembretes e notas, e guarda cada um no lugar certo. Se colar uma lista, cada linha vira um item. Links ficam inteiros: no título ou, se a IA resumir uma nota, no texto dela.
 
 > [!NOTE]
 > O Lapso está no começo. Já dá para usar, mas ainda não há instalador publicado: por enquanto é preciso [rodar pelo código](#como-rodar).

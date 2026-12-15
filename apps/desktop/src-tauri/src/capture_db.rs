@@ -24,6 +24,8 @@ pub struct AiItem {
     pub area: Option<String>,
     pub confidence: f64,
     pub in_inbox: bool,
+    /// Os links da captura que a IA deixou de fora do título de uma nota.
+    pub body: Option<String>,
 }
 
 #[derive(Serialize, Debug, PartialEq, Eq)]
@@ -98,10 +100,10 @@ async fn apply_in_tx(
     sqlx::query(
         "INSERT INTO items
            (id, capture_id, raw, type, title, date, time, duration_min, area, confidence,
-            status, in_inbox, ai_status, ai_attempts, user_edited, created_at, updated_at, completed_at, moment, lead_min)
+            status, in_inbox, ai_status, ai_attempts, user_edited, created_at, updated_at, completed_at, moment, lead_min, body)
          SELECT value ->> 'id', ?1, ?2, value ->> 'type', value ->> 'title', value ->> 'date',
                 value ->> 'time', value ->> 'durationMin', value ->> 'area', value ->> 'confidence',
-                'open', value ->> 'inInbox', 'done', 0, 0, ?3, ?3, NULL, value ->> 'moment', value ->> 'leadMin'
+                'open', value ->> 'inInbox', 'done', 0, 0, ?3, ?3, NULL, value ->> 'moment', value ->> 'leadMin', value ->> 'body'
          FROM json_each(?4)",
     )
     .bind(capture_id)
@@ -158,6 +160,7 @@ mod tests {
             area: None,
             confidence: 0.95,
             in_inbox: false,
+            body: None,
         }
     }
 
@@ -185,6 +188,17 @@ mod tests {
             && x.3 == "2026-01-01T10:00:00Z"
             && x.4 == "done"
             && x.5 == 0));
+    }
+
+    #[tokio::test]
+    async fn guarda_o_texto_da_nota() {
+        let pool = pool().await;
+        seed(&pool, "c1").await;
+        let link = "https://exemplo.com/p/43?v=81&x=1";
+        let note = AiItem { kind: "note".into(), body: Some(link.into()), ..ai("n1", "Link do projeto") };
+        apply_ai_result(&pool, "c1", &[note, ai("n2", "Comprar pão")]).await.unwrap();
+        let bodies: Vec<Option<String>> = sqlx::query_scalar("SELECT body FROM items ORDER BY id").fetch_all(&pool).await.unwrap();
+        assert_eq!(bodies, [Some(link.to_string()), None]);
     }
 
     #[tokio::test]
