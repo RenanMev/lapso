@@ -21,6 +21,8 @@ interface Props {
   marked: boolean;
   /** Há dois ou mais marcados, e as ações valem para eles. */
   grouped: boolean;
+  /** Está sendo arrastado. */
+  dragged: boolean;
   editing: boolean;
   onSelect: (e: React.MouseEvent) => void;
   onToggle: () => void;
@@ -38,7 +40,7 @@ function hints(item: Item, view: View): Array<[string, string]> {
   return [["F", "focar"], ["X", "concluir"], ["D", "adiar"], ["E", "editar"]];
 }
 
-export function ItemRow({ item, view, now, today, focus, behind, decide, selected, marked, grouped, editing, onSelect, onToggle, onRename, onCancelEdit, onEdit, onMenu }: Props) {
+export function ItemRow({ item, view, now, today, focus, behind, decide, selected, marked, grouped, dragged, editing, onSelect, onToggle, onRename, onCancelEdit, onEdit, onMenu }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(item.title);
@@ -86,7 +88,7 @@ export function ItemRow({ item, view, now, today, focus, behind, decide, selecte
   return (
     <div
       ref={ref}
-      className={`r t-${item.type}${selected ? " sel" : ""}${marked ? " marked" : ""}${item.status === "done" ? " done" : ""}${current ? " now" : ""}${behind ? " behind" : ""}${decide ? " deciding" : ""}`}
+      className={`r t-${item.type}${selected ? " sel" : ""}${marked ? " marked" : ""}${dragged ? " dragged" : ""}${item.status === "done" ? " done" : ""}${current ? " now" : ""}${behind ? " behind" : ""}${decide ? " deciding" : ""}`}
       style={current ? ({ "--p": `${progress * 100}%` } as React.CSSProperties) : undefined}
       // Só o clique seleciona: o mouse de passagem só destaca, e os atalhos continuam no item escolhido.
       onMouseDown={(e) => {

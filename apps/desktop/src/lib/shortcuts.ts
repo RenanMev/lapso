@@ -53,6 +53,8 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "edit", label: "Editar o texto", group: "Item", keys: "E · ↵", bind: ["e"] },
   { id: "time", label: "Mudar a hora", group: "Item", keys: "H", bind: ["h"] },
   { id: "day", label: "Mover para outro dia", group: "Item", keys: "O", bind: ["o"] },
+  { id: "day-before", label: "Passar para o dia anterior", group: "Item", keys: "Alt ←", bind: ["Alt+ArrowLeft"] },
+  { id: "day-after", label: "Passar para o dia seguinte", group: "Item", keys: "Alt →", bind: ["Alt+ArrowRight"] },
   { id: "area", label: "Mudar a área", group: "Item", keys: "A", bind: ["a"] },
   { id: "duration", label: "Mudar a duração", group: "Item", keys: "U", bind: ["u"] },
   { id: "type", label: "Mudar o tipo", group: "Item", keys: "Y", bind: ["y"] },

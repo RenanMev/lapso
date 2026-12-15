@@ -2,7 +2,7 @@ import type { Item } from "@lapso/core";
 import { agenda, freeSlots } from "./plan";
 import { durationOf } from "./views";
 
-const MIN_BLOCK = 30;
+export const MIN_BLOCK = 30;
 const DAY_END = 20 * 60;
 
 export interface Block {
@@ -21,9 +21,20 @@ export interface Timeline {
   freeMin: number;
 }
 
+/** Altura de uma hora na tela, em px. */
+export const HOUR = 52;
+const STEP = 15;
+
+/** A hora em que um bloco solto a `px` do topo começa, de 15 em 15 minutos. `grab`: onde ele foi pego, em minutos. */
+export function startAt(px: number, from: number, grab = 0): string {
+  const min = Math.round((from + (px / HOUR) * 60 - grab) / STEP) * STEP;
+  const m = Math.max(0, Math.min(24 * 60 - STEP, min));
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
 const minutes = (d: Date) => d.getHours() * 60 + d.getMinutes();
 
-function toMinutes(time: string): number {
+export function toMinutes(time: string): number {
   const [h, m] = time.split(":").map(Number);
   return h! * 60 + m!;
 }

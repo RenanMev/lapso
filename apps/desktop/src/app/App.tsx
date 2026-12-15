@@ -31,6 +31,7 @@ import { StatusBar } from "./StatusBar";
 import { Timeline } from "./Timeline";
 import { TitleBar } from "./TitleBar";
 import { Week, WeekTip } from "./Week";
+import { useDrag } from "./useDrag";
 
 const TITLES: Record<View, string> = { today: "Hoje", inbox: "Inbox", upcoming: "Próximos", notes: "Notas" };
 const AI_POLL_MS = 30_000;
@@ -153,11 +154,30 @@ export function App() {
     [nav, selected],
   );
 
+  const { drag, start: startDrag, ghost } = useDrag((list, over) => {
+    const item = list[0]!;
+    if (over.day) void change(actions.moveToDay(over.day), list.filter((i) => i.date !== over.day));
+    else if (over.time && (item.time !== over.time || item.date !== today)) void change(actions.moveToTime(over.time), [item]);
+    else return;
+    setSelectedId(item.id);
+  });
+
   const click = (item: Item, e: React.MouseEvent) => {
     setSelectedId(item.id);
     if (e.shiftKey && selected) setMarks((m) => extend(nav.map((i) => i.id), m, selected.id, item.id));
     else if (e.ctrlKey || e.metaKey) setMarks((m) => toggle(m, item.id));
-    else setMarks(NO_MARKS);
+    else {
+      // Num item já marcado, espera soltar: pode ser o começo de um arraste da seleção.
+      const group = grouped && marks.ids.has(item.id);
+      const clear = () => setMarks(NO_MARKS);
+      if (!group) clear();
+      const row = e.currentTarget;
+      const home = view === "upcoming" ? row : row.closest(".list");
+      const draggable = item.status === "open" && (view === "upcoming" || (view === "today" && item.type !== "note"));
+      if (draggable && home && !(e.target as Element).closest("button, input")) {
+        startDrag(e, group && view === "upcoming" ? marked : [item], { home, onTap: group ? clear : undefined });
+      } else if (group) clear();
+    }
   };
 
   const markSection = useCallback(() => {
@@ -203,6 +223,20 @@ export function App() {
       showToast(label);
     },
     [targets, nav, persist, showToast],
+  );
+
+  /** Passa para o dia ao lado. Em Próximos, a seleção segue o item enquanto ele está na tela. */
+  const shiftDay = useCallback(
+    async (delta: 1 | -1) => {
+      const list = targets.filter((i) => actions.dayBeside(i, delta));
+      if (!list.length) return targets.length ? showToast("Não dá para passar para antes de hoje.", false) : undefined;
+      const days = nextDays(new Date());
+      if (view !== "upcoming" || !list.every((i) => days.includes(actions.dayBeside(i, delta)!))) return act(actions.shiftDay(delta), list);
+      setSelectedId(selected!.id);
+      const label = await persist(actions.shiftDay(delta)(list));
+      if (label !== null) showToast(label);
+    },
+    [targets, selected, view, act, persist, showToast],
   );
 
   const goTo = useCallback((v: View) => {
@@ -410,6 +444,8 @@ export function App() {
         plan: solo(openPlan),
         time: solo(() => openMenu(targets, undefined, "time")),
         day: field("day"),
+        "day-before": guard(() => shiftDay(-1)),
+        "day-after": guard(() => shiftDay(1)),
         area: field("area"),
         duration: field("duration"),
         type: field("type"),
@@ -435,7 +471,7 @@ export function App() {
         },
       }),
     );
-  }, [modal, focused, move, act, selected, targets, marks, markSection, choices, view, goTo, openPlan, capture, doUndo, doRedo, copy, openMenu, planning, filterArea, shortcutsOpen]);
+  }, [modal, focused, move, act, shiftDay, selected, targets, marks, markSection, choices, view, goTo, openPlan, capture, doUndo, doRedo, copy, openMenu, planning, filterArea, shortcutsOpen]);
 
   const item = (id: string, label: string, icon: IconName, run: () => void, keys = keysOf(id)): PaletteAction => ({
     id,
@@ -463,6 +499,8 @@ export function App() {
           item("edit", "Editar", "note", () => setEditingId(selected.id)),
           item("time", "Mudar a hora", "focus", () => openMenu(targets, undefined, "time")),
           item("day", "Mover para outro dia", "cal", () => openMenu(targets, undefined, "day")),
+          item("day-before", "Passar para o dia anterior", "cal", () => shiftDay(-1)),
+          item("day-after", "Passar para o dia seguinte", "cal", () => shiftDay(1)),
           item("area", "Mudar a área", "corner", () => openMenu(targets, undefined, "area")),
           item("duration", "Mudar a duração", "focus", () => openMenu(targets, undefined, "duration")),
           item("type", "Mudar o tipo", "note", () => openMenu(targets, undefined, "type")),
@@ -488,6 +526,7 @@ export function App() {
     selected: selected?.id === item.id,
     marked: marks.ids.has(item.id),
     grouped,
+    dragged: !!drag?.items.some((i) => i.id === item.id),
     editing: editingId === item.id,
     onSelect: (e: React.MouseEvent) => click(item, e),
     onToggle: () => persist(actions.toggleDone(item)).then((label) => label !== null && showToast(label)),
@@ -707,6 +746,7 @@ export function App() {
                     items={items}
                     now={now}
                     today={today}
+                    drag={drag}
                     renderItem={(item) => <ItemRow key={item.id} {...rowProps(item)} />}
                   />
                 ) : (
@@ -777,7 +817,15 @@ export function App() {
                     )}
                   </div>
                 )}
-                {view === "today" && <Timeline items={items} now={now} onPlan={openPlan} />}
+                {view === "today" && (
+                  <Timeline
+                    items={items}
+                    now={now}
+                    drag={drag}
+                    onGrab={(e, item, grab) => startDrag(e, [item], { grab })}
+                    onPlan={openPlan}
+                  />
+                )}
               </div>
               {tip && (
                 <WeekTip
@@ -832,6 +880,11 @@ export function App() {
           open={menu.open}
           onClose={() => setMenu(null)}
         />
+      )}
+      {drag && !drag.over?.time && (
+        <div className="drag-ghost" ref={ghost} aria-hidden>
+          {drag.items.length > 1 ? `${drag.items.length} itens` : drag.items[0]!.title}
+        </div>
       )}
       {notice}
     </div>
