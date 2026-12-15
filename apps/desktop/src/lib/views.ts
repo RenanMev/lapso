@@ -84,7 +84,7 @@ export function dayHeading(date: string, today: string): string {
   return daysBetween(today, date) === 1 ? `Amanhã · ${short}` : short;
 }
 
-function today(items: Item[], now: Date): ViewModel {
+function today(items: Item[], now: Date, revealedId?: string): ViewModel {
   const day = toISODate(now);
   const scheduled = items.filter((i) => isOpen(i) && !i.inInbox && i.type !== "note" && i.date && i.date <= day);
 
@@ -106,7 +106,7 @@ function today(items: Item[], now: Date): ViewModel {
     .filter((i) => i.date === day && !timedToday.includes(i))
     .sort((a, b) => Number(isOverdue(b, now)) - Number(isOverdue(a, now)) || a.createdAt.localeCompare(b.createdAt));
   const done = items
-    .filter((i) => i.status === "done" && sameLocalDay(i.completedAt, day))
+    .filter((i) => i.status === "done" && (sameLocalDay(i.completedAt, day) || i.id === revealedId))
     .concat(passedEvents)
     .sort(byTime);
 
@@ -142,6 +142,7 @@ function upcoming(items: Item[], now: Date, revealedId?: string): ViewModel {
 }
 
 export function pickTarget(item: Item, today: string): { view: View; revealedId?: string } {
+  if (item.status === "done") return { view: "today", revealedId: item.id };
   if (item.inInbox) return { view: "inbox" };
   if (item.type === "note") return { view: "notes" };
   if (item.date && item.date > today) return { view: "upcoming", revealedId: item.id };
@@ -152,7 +153,7 @@ export function buildView(view: View, all: Item[], now: Date, area: Area | null,
   const items = area ? all.filter((i) => i.area === area) : all;
   switch (view) {
     case "today":
-      return today(items, now);
+      return today(items, now, revealedId);
     case "upcoming":
       return upcoming(items, now, revealedId);
     case "inbox":

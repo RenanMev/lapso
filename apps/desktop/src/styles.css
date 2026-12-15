@@ -2235,6 +2235,76 @@ body.capture-body {
   white-space: nowrap;
 }
 
+.pal-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 14px 4px;
+}
+
+.pal-filters button {
+  padding: 4px 10px;
+  border-radius: 99px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pal-filters button:hover,
+.pal-filters button[aria-pressed="true"] {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
+
+.pal-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--dim);
+  font-size: 12px;
+}
+
+.pal-more {
+  padding: 8px 12px;
+  color: var(--dim);
+  font-size: 12px;
+}
+
+[cmdk-item] .res {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 15px;
+}
+
+[cmdk-item] .cb.on {
+  border-color: #4a4a52;
+  background: #4a4a52;
+}
+
+[cmdk-item].past .ti {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--dim);
+}
+
+[cmdk-item] .tags {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin-left: auto;
+}
+
+[cmdk-item] .tag {
+  padding: 1px 7px;
+  border-radius: 5px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+  color: var(--muted);
+  font-size: 11px;
+}
+
 [cmdk-item] .k {
   margin-left: auto;
   color: var(--muted);

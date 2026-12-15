@@ -80,16 +80,22 @@ const toItem = (r: Row): Item => ({
 /**
  * Tudo que a interface mostra: itens abertos e os concluídos recentes.
  * Uso pessoal cabe na memória; as telas filtram em JS.
+ * `also`: um concluído antigo que a busca abriu.
  */
-export async function loadItems(): Promise<Item[]> {
+export async function loadItems(also: string | null = null): Promise<Item[]> {
   const since = new Date(Date.now() - 2 * 86_400_000).toISOString();
   const rows = await (await db()).select<Row[]>(
     `SELECT * FROM items
-     WHERE status = 'open' OR (status = 'done' AND completed_at >= $1)
+     WHERE status = 'open' OR (status = 'done' AND (completed_at >= $1 OR id = $2))
      ORDER BY date IS NULL, date, time IS NULL, time, created_at`,
-    [since],
+    [since, also],
   );
   return rows.map(toItem);
+}
+
+/** Tudo que passou pelo Lapso, inclusive concluídos antigos e descartados. Só para a busca. */
+export async function loadAllItems(): Promise<Item[]> {
+  return (await (await db()).select<Row[]>(`SELECT * FROM items`)).map(toItem);
 }
 
 /** Os itens com esses ids, em qualquer estado (para refazer o que foi desfeito). */

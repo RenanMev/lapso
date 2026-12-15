@@ -37,6 +37,14 @@ export function ItemMenu({ label, entries, at, open, onClose }: Props) {
   const list = parent?.sub ?? entries;
   const input = parent?.input;
 
+  // Antes do efeito que põe o foco no menu: aqui ainda é de quem o abriu.
+  useLayoutEffect(() => {
+    const trigger = document.activeElement;
+    return () => {
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
+    };
+  }, []);
+
   useLayoutEffect(() => {
     const el = ref.current!;
     const { width, height } = el.getBoundingClientRect();
@@ -46,13 +54,6 @@ export function ItemMenu({ label, entries, at, open, onClose }: Props) {
     const current = el.querySelector<HTMLButtonElement>('[aria-checked="true"]');
     (el.querySelector("input") ?? current ?? el.querySelector("button"))?.focus();
   }, [at, subId]);
-
-  useLayoutEffect(() => {
-    const trigger = document.activeElement;
-    return () => {
-      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus();
-    };
-  }, []);
 
   const choose = (entry: MenuEntry) => {
     if (entry.sub) {

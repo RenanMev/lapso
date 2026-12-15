@@ -60,7 +60,7 @@ Quando chega o horário de um lembrete ou tarefa, o Lapso avisa, e dá para conc
     <td width="50%"><img src="docs/imagens/proximos.png" alt="Tela Próximos com uma coluna por dia. Amanhã está cheio, e o Lapso sugere passar uma tarefa para sábado."><br><b>Próximos</b>: os próximos sete dias, e o quanto cada um já está cheio.</td>
   </tr>
   <tr>
-    <td><img src="docs/imagens/paleta.png" alt="Paleta de comandos aberta sobre a tela Hoje."><br><b>Paleta</b>: <code>Ctrl+K</code> busca itens e roda comandos.</td>
+    <td><img src="docs/imagens/paleta.png" alt="Paleta de comandos aberta sobre a tela Hoje."><br><b>Paleta</b>: <code>Ctrl+K</code> busca em tudo, até no que já foi concluído, e roda comandos.</td>
     <td><img src="docs/imagens/ajustes.png" alt="Janela de Ajustes com atalho de captura, escolha da IA, chave, modelo e início automático."><br><b>Ajustes</b>: atalho, IA e abrir com o sistema.</td>
   </tr>
 </table>
@@ -137,6 +137,8 @@ Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em te
 | Na barra: salvar, só no Inbox ou fechar | `Enter`, `Ctrl+Enter` ou `Esc` |
 | Na barra: nova linha, ou trazer de volta a última captura | `Shift+Enter`, ou `↑` com a barra vazia |
 | Paleta de comandos e busca | `Ctrl+K` ou `Ctrl+F` |
+| Na busca: abrir, concluir ou reabrir, copiar e mais ações | `Enter`, `Ctrl+Enter`, `Ctrl+C` e `Tab` |
+| Na busca: Tudo, Abertos, Concluídos ou Notas, e incluir descartados | `Alt+1` a `Alt+4`, e `Alt+5` |
 | Ver todos os atalhos | `?` ou `Ctrl+/` |
 | Ajustes | `Ctrl+,` |
 | Ir para Hoje, Inbox, Próximos ou Notas | `G H`, `G I`, `G P` ou `G N` |
