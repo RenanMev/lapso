@@ -144,7 +144,8 @@ Em **Transcrição de voz**, você escolhe quem vai transformar a sua fala em te
 | Concluir | `X` |
 | Adiar para amanhã | `D` |
 | Trazer para hoje | `T` |
-| Editar o título | `E` |
+| Editar o texto (`Enter` entende data e hora; `Ctrl+Enter` grava só o título) | `E` ou clique duplo |
+| Mudar a hora, o dia, a área, a duração ou o tipo | `H`, `O`, `A`, `U` ou `Y` |
 | Copiar o item, ou com data e hora | `Ctrl+C` ou `Ctrl+Shift+C` |
 | Menu do item (também no clique direito) | `Shift+F10` ou a tecla de menu |
 | No Inbox: escolher quando, aceitar a primeira sugestão ou descartar | `1` a `4`, `Enter` ou `Backspace` |

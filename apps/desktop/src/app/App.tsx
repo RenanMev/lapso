@@ -3,15 +3,16 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { tinykeys } from "tinykeys";
-import { AREAS, toISODate, type Area, type Item } from "@lapso/core";
+import { AREAS, ITEM_TYPES, TYPE_LABEL, formatDuration, toHHMM, toISODate, type Area, type Item } from "@lapso/core";
 import * as actions from "../lib/actions";
 import type { Change } from "../lib/agent";
 import { processQueue } from "../lib/ai";
 import { syncVoiceShortcut } from "../lib/audio";
 import { copyText } from "../lib/copy";
+import { editPatch, parseDuration, parseTime } from "../lib/edit";
 import { addSpent, loadItems, onChanged } from "../lib/db";
 import { suggestions, timeOn, type Suggestion } from "../lib/inbox";
-import { agenda, type DayPlan } from "../lib/plan";
+import { agenda, freeSlots, type DayPlan } from "../lib/plan";
 import { bounds, buildView, dayHeading, dayText, inboxCount, navigable, nextDays, pickTarget, type View } from "../lib/views";
 import { relief } from "../lib/week";
 import { FocusMode } from "./FocusMode";
@@ -62,7 +63,9 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** Menu do item, aberto no clique direito ou pelo teclado. */
-  const [menu, setMenu] = useState<{ item: Item; at: { x: number; y: number }; selection: string } | null>(null);
+  const [menu, setMenu] = useState<{ item: Item; at: { x: number; y: number }; selection: string; open?: string } | null>(
+    null,
+  );
   const [ignoredDays, setIgnoredDays] = useState<ReadonlySet<string>>(new Set());
   /** `undo`: a ação entrou no histórico, então o Ctrl+Z tem o que desfazer. */
   const [toast, setToast] = useState<{ msg: string; undo: boolean } | null>(null);
@@ -272,7 +275,7 @@ export function App() {
   );
 
   /** Abre o menu do item; pelo teclado, sobre a linha selecionada. */
-  const openMenu = useCallback((item: Item, at?: { x: number; y: number }) => {
+  const openMenu = useCallback((item: Item, at?: { x: number; y: number }, open?: string) => {
     const row = document.querySelector<HTMLElement>('.r[aria-selected="true"] .ti');
     const r = row?.getBoundingClientRect();
     setSelectedId(item.id);
@@ -280,10 +283,23 @@ export function App() {
       item,
       at: at ?? { x: r ? r.left : 200, y: r ? r.bottom + 4 : 200 },
       selection: window.getSelection()?.toString() ?? "",
+      open,
     });
   }, []);
 
   const modal = paletteOpen || settingsOpen || editingId !== null || menu !== null;
+
+  // A tecla anterior, para `H` e `P` não dispararem junto com `G H` e `G P`.
+  const keyBefore = useRef({ key: "", at: 0 });
+  useEffect(() => {
+    let last = { key: "", at: 0 };
+    const track = (e: KeyboardEvent) => {
+      keyBefore.current = last;
+      last = { key: e.key.toLowerCase(), at: e.timeStamp };
+    };
+    window.addEventListener("keydown", track, true);
+    return () => window.removeEventListener("keydown", track, true);
+  }, []);
 
   useEffect(() => {
     const guard = (fn: () => void) => (e: KeyboardEvent) => {
@@ -291,6 +307,13 @@ export function App() {
       e.preventDefault();
       fn();
     };
+    /** Só a tecla sozinha: depois de um `G`, ela é parte da sequência. */
+    const solo = (fn: () => void) => (e: KeyboardEvent) => {
+      const before = keyBefore.current;
+      if (before.key === "g" && e.timeStamp - before.at < 1000) return;
+      guard(fn)(e);
+    };
+    const field = (open: string) => guard(() => selected && openMenu(selected, undefined, open));
     const choose = (n: number) => choices[n] && act(actions.decide(choices[n]));
     if (focused) return; // o modo foco tem os próprios atalhos
     return tinykeys(window, {
@@ -318,7 +341,12 @@ export function App() {
       "g i": guard(() => goTo("inbox")),
       "g p": guard(() => goTo("upcoming")),
       "g n": guard(() => goTo("notes")),
-      p: guard(openPlan),
+      p: solo(openPlan),
+      h: solo(() => selected && openMenu(selected, undefined, "time")),
+      o: field("day"),
+      a: field("area"),
+      u: field("duration"),
+      y: field("type"),
       Escape: guard(() => setPlanning(false)),
       // Dentro do app, N duas vezes abre a captura.
       "n n": guard(capture),
@@ -355,7 +383,12 @@ export function App() {
           { id: "done", label: selected.status === "done" ? "Reabrir" : "Concluir", icon: "check", keys: "X", run: () => act(actions.toggleDone) },
           { id: "defer", label: "Adiar pra amanhã", icon: "next", keys: "D", run: () => act(actions.deferToTomorrow) },
           { id: "today", label: "Trazer pra hoje", icon: "sun", keys: "T", run: () => act(actions.bringToToday) },
-          { id: "edit", label: "Editar título", icon: "note", keys: "E", run: () => setEditingId(selected.id) },
+          { id: "edit", label: "Editar", icon: "note", keys: "E", run: () => setEditingId(selected.id) },
+          { id: "time", label: "Mudar a hora", icon: "focus", keys: "H", run: () => openMenu(selected, undefined, "time") },
+          { id: "day", label: "Mover para outro dia", icon: "cal", keys: "O", run: () => openMenu(selected, undefined, "day") },
+          { id: "area", label: "Mudar a área", icon: "corner", keys: "A", run: () => openMenu(selected, undefined, "area") },
+          { id: "duration", label: "Mudar a duração", icon: "focus", keys: "U", run: () => openMenu(selected, undefined, "duration") },
+          { id: "type", label: "Mudar o tipo", icon: "note", keys: "Y", run: () => openMenu(selected, undefined, "type") },
           { id: "copy", label: "Copiar", icon: "copy", keys: "Ctrl C", run: () => copy([selected]) },
           { id: "copy-when", label: "Copiar com data e hora", icon: "copy", keys: "Ctrl Shift C", run: () => copy([selected], true) },
           { id: "menu", label: "Menu do item", icon: "more", keys: "Shift F10", run: () => openMenu(selected) },
@@ -377,10 +410,12 @@ export function App() {
     editing: editingId === item.id,
     onSelect: () => setSelectedId(item.id),
     onToggle: () => persist(actions.toggleDone(item)).then((label) => label !== null && showToast(label)),
-    onRename: (title: string) => {
+    onRename: (text: string, parse: boolean) => {
       setEditingId(null);
-      persist(actions.rename(item, title)).then((label) => label !== null && showToast(label));
+      const change = parse ? actions.edit(item, editPatch(item, text, new Date())) : actions.rename(item, text);
+      persist(change).then((label) => label !== null && showToast(label));
     },
+    onEdit: () => setEditingId(item.id),
     onCancelEdit: () => setEditingId(null),
     onMenu: (at: { x: number; y: number }) => openMenu(item, at),
     decide:
@@ -393,13 +428,41 @@ export function App() {
         : undefined,
   });
 
+  /** Uma mudança que deixa o item onde está: a seleção não pula. */
+  const change = (fn: (i: Item) => Promise<string>, item: Item) =>
+    persist(fn(item)).then((label) => label !== null && showToast(label));
+
+  /** O próximo horário livre de hoje, para o item de hoje ou sem dia. */
+  const nextFree = (item: Item) => {
+    if (item.date && item.date !== today) return [];
+    const slot = freeSlots(items.filter((i) => i.id !== item.id), now)[0];
+    return slot ? [toHHMM(slot.start)] : [];
+  };
+
   const menuEntries = (item: Item, selection: string): MenuEntry[] => [
     { id: "copy", label: "Copiar", keys: "Ctrl C", run: () => (selection ? writeText(selection) : copy([item])) },
     { id: "copy-when", label: "Copiar com data e hora", keys: "Ctrl Shift C", run: () => copy([item], true) },
     { id: "edit", label: "Editar", keys: "E", run: () => setEditingId(item.id) },
     {
+      id: "time",
+      label: "Hora",
+      keys: "H",
+      input: {
+        placeholder: "15h, 9:30…",
+        parse: (text) => {
+          const time = parseTime(text, new Date());
+          return time ? () => change(actions.setTime(time), item) : null;
+        },
+      },
+      sub: [
+        ...nextFree(item).map((time) => ({ id: "free", label: `Próximo horário livre · ${time}`, run: () => change(actions.setTime(time), item) })),
+        ...(item.time ? [{ id: "none", label: "Sem hora", run: () => change(actions.setTime(null), item) }] : []),
+      ],
+    },
+    {
       id: "day",
-      label: "Mover para outro dia",
+      label: "Outro dia",
+      keys: "O",
       sub: [
         ...(item.date === today ? [] : [{ id: today, label: "Hoje", run: () => act(actions.bringToToday, item) }]),
         ...nextDays(now).map((date) => ({
@@ -413,11 +476,41 @@ export function App() {
     {
       id: "area",
       label: "Área",
+      keys: "A",
       sub: [...AREAS, null].map((a) => ({
         id: a ?? "none",
         label: a ? a[0]!.toUpperCase() + a.slice(1) : "Sem área",
         current: item.area === a,
-        run: () => persist(actions.setArea(a)(item)).then((label) => label !== null && showToast(label)),
+        run: () => change(actions.setArea(a), item),
+      })),
+    },
+    {
+      id: "duration",
+      label: "Duração",
+      keys: "U",
+      input: {
+        placeholder: "40 min, 1h30…",
+        parse: (text) => {
+          const min = parseDuration(text);
+          return min ? () => change(actions.changeDuration(min), item) : null;
+        },
+      },
+      sub: [15, 30, 45, 60, 90, 120, 180].map((min) => ({
+        id: String(min),
+        label: formatDuration(min),
+        current: item.durationMin === min,
+        run: () => change(actions.changeDuration(min), item),
+      })),
+    },
+    {
+      id: "type",
+      label: "Tipo",
+      keys: "Y",
+      sub: ITEM_TYPES.map((type) => ({
+        id: type,
+        label: TYPE_LABEL[type],
+        current: item.type === type,
+        run: () => act(actions.setType(type), item),
       })),
     },
     ...(item.status === "open" ? [{ id: "focus", label: "Focar", keys: "F", run: () => setFocused(item) }] : []),
@@ -620,6 +713,7 @@ export function App() {
           label={`Ações de “${menu.item.title}”`}
           entries={menuEntries(menu.item, menu.selection)}
           at={menu.at}
+          open={menu.open}
           onClose={() => setMenu(null)}
         />
       )}
