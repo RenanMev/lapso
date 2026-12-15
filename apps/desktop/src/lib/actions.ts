@@ -82,8 +82,13 @@ async function write(items: Item[], change: (i: Item) => Partial<Item>, written:
   }
 }
 
-/** Só entra no histórico o que foi gravado de fato. */
-async function mutate(label: string, items: Item[], change: (i: Item) => Partial<Item>): Promise<string> {
+/** Um item, ou a seleção inteira. */
+export type Target = Item | Item[];
+
+/** Só entra no histórico o que foi gravado de fato. `many` completa "3 itens …". */
+async function mutate(one: string, many: string, target: Target, change: (i: Item) => Partial<Item>): Promise<string> {
+  const items = [target].flat();
+  const label = items.length === 1 ? one : `${items.length} itens ${many}`;
   const written: Item[] = [];
   try {
     await write(items, change, written);
@@ -97,24 +102,27 @@ async function mutate(label: string, items: Item[], change: (i: Item) => Partial
 const today = () => toISODate(new Date());
 const tomorrow = () => toISODate(addDays(new Date(), 1));
 
-export const toggleDone = (i: Item) =>
-  i.status === "done"
-    ? mutate("Reaberto", [i], () => ({ status: "open", completedAt: null }))
-    : mutate("Concluído", [i], () => ({ status: "done", completedAt: new Date().toISOString() }));
-
-export const deferToTomorrow = (i: Item) =>
-  mutate("Adiado pra amanhã", [i], () => ({ date: tomorrow(), inInbox: false, userEdited: true }));
-
-export const snooze = (i: Item) => {
-  const at = new Date(Date.now() + 15 * 60_000);
-  return mutate("Adiado 15 min", [i], () => ({ date: toISODate(at), time: toHHMM(at), leadMin: null, inInbox: false }));
+/** Numa seleção misturada, conclui os que faltam. */
+export const toggleDone = (target: Target) => {
+  const open = [target].flat().filter((i) => i.status !== "done");
+  return open.length
+    ? mutate("Concluído", "concluídos", open, () => ({ status: "done", completedAt: new Date().toISOString() }))
+    : mutate("Reaberto", "reabertos", target, () => ({ status: "open", completedAt: null }));
 };
 
-export const deferTo = (date: string) => (i: Item) =>
-  mutate("Adiado", [i], () => ({ date, inInbox: false, userEdited: true }));
+export const deferToTomorrow = (i: Target) =>
+  mutate("Adiado pra amanhã", "adiados pra amanhã", i, () => ({ date: tomorrow(), inInbox: false, userEdited: true }));
 
-export const bringToToday = (i: Item) =>
-  mutate("Trazido pra hoje", [i], (x) => ({
+export const snooze = (i: Target) => {
+  const at = new Date(Date.now() + 15 * 60_000);
+  return mutate("Adiado 15 min", "adiados 15 min", i, () => ({ date: toISODate(at), time: toHHMM(at), leadMin: null, inInbox: false }));
+};
+
+export const deferTo = (date: string) => (i: Target) =>
+  mutate("Adiado", "adiados", i, () => ({ date, inInbox: false, userEdited: true }));
+
+export const bringToToday = (i: Target) =>
+  mutate("Trazido pra hoje", "trazidos pra hoje", i, (x) => ({
     date: today(),
     time: x.time && x.time > toHHMM(new Date()) ? x.time : null,
     inInbox: false,
@@ -122,44 +130,44 @@ export const bringToToday = (i: Item) =>
   }));
 
 export const startDay = (placed: DayPlan["placed"]) =>
-  mutate("Dia planejado", placed.map((p) => p.item), (i) => {
+  mutate("Dia planejado", "planejados", placed.map((p) => p.item), (i) => {
     const { time, min, moment, afterId } = placed.find((p) => p.item.id === i.id)!;
     // O tempo que costuma levar passa a valer, senão outra coisa caberia por cima.
     return { date: today(), time, moment, afterId, ...(min !== durationOf(i) && { durationMin: min }) };
   });
 
 /** Tirar do Inbox com a data escolhida. */
-export const decide = ({ date, time }: Pick<Item, "date" | "time">) => (i: Item) =>
-  mutate("Decidido", [i], () => ({ date, time, inInbox: false, userEdited: true }));
+export const decide = ({ date, time }: Pick<Item, "date" | "time">) => (i: Target) =>
+  mutate("Decidido", "decididos", i, () => ({ date, time, inInbox: false, userEdited: true }));
 
-export const setDuration = (durationMin: number) => (i: Item) =>
-  mutate("Duração guardada", [i], () => ({ durationMin }));
+export const setDuration = (durationMin: number) => (i: Target) =>
+  mutate("Duração guardada", "com a duração guardada", i, () => ({ durationMin }));
 
-export const setArea = (area: Area | null) => (i: Item) =>
-  mutate(area ? `Área: ${area}` : "Sem área", [i], () => ({ area, userEdited: true }));
+export const setArea = (area: Area | null) => (i: Target) =>
+  mutate(area ? `Área: ${area}` : "Sem área", area ? `na área ${area}` : "sem área", i, () => ({ area, userEdited: true }));
 
-export const discard = (i: Item) => mutate("Descartado", [i], () => ({ status: "discarded" }));
+export const discard = (i: Target) => mutate("Descartado", "descartados", i, () => ({ status: "discarded" }));
 
 export const rename = (i: Item, title: string) =>
-  mutate("Título editado", [i], () => ({ title: title.trim() || i.title, userEdited: true }));
+  mutate("Título editado", "editados", i, () => ({ title: title.trim() || i.title, userEdited: true }));
 
 /** A edição do texto, já passada pelo parser (`editPatch`). */
-export const edit = (i: Item, patch: Partial<Item>) => mutate("Editado", [i], () => patch);
+export const edit = (i: Item, patch: Partial<Item>) => mutate("Editado", "editados", i, () => patch);
 
 /** Sem dia, a hora vale para hoje. */
-export const setTime = (time: string | null) => (i: Item) =>
-  mutate(time ? `Hora: ${time}` : "Sem hora", [i], (x) => ({
+export const setTime = (time: string | null) => (i: Target) =>
+  mutate(time ? `Hora: ${time}` : "Sem hora", time ? `às ${time}` : "sem hora", i, (x) => ({
     time,
     moment: null,
     ...(time && !x.date && { date: today(), inInbox: false }),
     userEdited: true,
   }));
 
-export const changeDuration = (min: number) => (i: Item) =>
-  mutate(`Duração: ${formatDuration(min)}`, [i], () => ({ durationMin: min, userEdited: true }));
+export const changeDuration = (min: number) => (i: Target) =>
+  mutate(`Duração: ${formatDuration(min)}`, `com ${formatDuration(min)}`, i, () => ({ durationMin: min, userEdited: true }));
 
-export const setType = (type: ItemType) => (i: Item) =>
-  mutate(`Agora é ${TYPE_LABEL[type].toLowerCase()}`, [i], () => ({ type, userEdited: true }));
+export const setType = (type: ItemType) => (i: Target) =>
+  mutate(`Agora é ${TYPE_LABEL[type].toLowerCase()}`, `agora são ${TYPE_LABEL[type].toLowerCase()}s`, i, () => ({ type, userEdited: true }));
 
 /** O que a pessoa confirmou de um pedido à IA. Um único Ctrl+Z desfaz tudo, inclusive o que foi criado. */
 export async function applyChanges(all: Item[], changes: Change[], raw: string): Promise<string> {

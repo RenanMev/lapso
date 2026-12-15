@@ -15,9 +15,14 @@ interface Props {
   behind?: { onToday: () => void; onDay: (date: string) => void; onDrop: () => void };
   /** O item do Inbox que está sendo decidido. */
   decide?: { choices: Suggestion[]; onChoose: (choice: Suggestion) => void; onDay: (date: string) => void };
+  /** O item atual, onde estão as setas. */
   selected: boolean;
+  /** Está entre os marcados. */
+  marked: boolean;
+  /** Há dois ou mais marcados, e as ações valem para eles. */
+  grouped: boolean;
   editing: boolean;
-  onSelect: () => void;
+  onSelect: (e: React.MouseEvent) => void;
   onToggle: () => void;
   /** `parse`: o texto passa pelo parser (Enter); sem ele, vira só o título (Ctrl+Enter). */
   onRename: (text: string, parse: boolean) => void;
@@ -33,7 +38,7 @@ function hints(item: Item, view: View): Array<[string, string]> {
   return [["F", "focar"], ["X", "concluir"], ["D", "adiar"], ["E", "editar"]];
 }
 
-export function ItemRow({ item, view, now, today, focus, behind, decide, selected, editing, onSelect, onToggle, onRename, onCancelEdit, onEdit, onMenu }: Props) {
+export function ItemRow({ item, view, now, today, focus, behind, decide, selected, marked, grouped, editing, onSelect, onToggle, onRename, onCancelEdit, onEdit, onMenu }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(item.title);
@@ -81,17 +86,21 @@ export function ItemRow({ item, view, now, today, focus, behind, decide, selecte
   return (
     <div
       ref={ref}
-      className={`r t-${item.type}${selected ? " sel" : ""}${item.status === "done" ? " done" : ""}${current ? " now" : ""}${behind ? " behind" : ""}${decide ? " deciding" : ""}`}
+      className={`r t-${item.type}${selected ? " sel" : ""}${marked ? " marked" : ""}${item.status === "done" ? " done" : ""}${current ? " now" : ""}${behind ? " behind" : ""}${decide ? " deciding" : ""}`}
       style={current ? ({ "--p": `${progress * 100}%` } as React.CSSProperties) : undefined}
       // Só o clique seleciona: o mouse de passagem só destaca, e os atalhos continuam no item escolhido.
-      onMouseDown={(e) => e.button === 0 && onSelect()}
+      onMouseDown={(e) => {
+        if (e.button !== 0) return;
+        if (e.shiftKey) e.preventDefault(); // senão o navegador seleciona o texto entre os cliques
+        onSelect(e);
+      }}
       onContextMenu={(e) => {
         if (editing) return;
         e.preventDefault();
         onMenu({ x: e.clientX, y: e.clientY });
       }}
       role="option"
-      aria-selected={selected}
+      aria-selected={grouped ? marked : selected}
     >
       <span className="tm">{column}</span>
       <button
@@ -100,7 +109,7 @@ export function ItemRow({ item, view, now, today, focus, behind, decide, selecte
         title={TYPE_LABEL[item.type]}
         onClick={(e) => {
           e.stopPropagation();
-          onToggle();
+          if (!e.shiftKey && !e.ctrlKey && !e.metaKey) onToggle();
         }}
         tabIndex={-1}
       >
@@ -149,7 +158,7 @@ export function ItemRow({ item, view, now, today, focus, behind, decide, selecte
               Deixar pra lá
             </button>
           </span>
-        ) : view === "inbox" ? null : (
+        ) : view === "inbox" || grouped ? null : (
           <span className="hint">
             {hints(item, view).map(([k, label]) => (
               <span key={k}>

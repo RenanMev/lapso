@@ -34,12 +34,17 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "area-1", label: "Só Trabalho", group: "Ir para", keys: "Alt 1", bind: ["Alt+1"] },
   { id: "area-2", label: "Só Pessoal", group: "Ir para", keys: "Alt 2", bind: ["Alt+2"] },
   { id: "area-3", label: "Só Casa", group: "Ir para", keys: "Alt 3", bind: ["Alt+3"] },
-  { id: "escape", label: "Tirar o filtro de área, sair de Planejar", group: "Ir para", keys: "Esc", bind: ["Escape"] },
+  { id: "escape", label: "Limpar a seleção, tirar o filtro de área, sair de Planejar", group: "Ir para", keys: "Esc", bind: ["Escape"] },
 
   { id: "down", label: "Descer", group: "Lista", keys: "J · ↓", bind: ["j", "ArrowDown"] },
   { id: "up", label: "Subir", group: "Lista", keys: "K · ↑", bind: ["k", "ArrowUp"] },
   { id: "top", label: "Topo da lista", group: "Lista", keys: "Home", bind: ["Home"] },
   { id: "bottom", label: "Fim da lista", group: "Lista", keys: "End", bind: ["End"] },
+
+  { id: "extend-down", label: "Selecionar também o de baixo", group: "Lista", keys: "Shift J · Shift ↓", bind: ["Shift+j", "Shift+ArrowDown"] },
+  { id: "extend-up", label: "Selecionar também o de cima", group: "Lista", keys: "Shift K · Shift ↑", bind: ["Shift+k", "Shift+ArrowUp"] },
+  { id: "mark", label: "Marcar ou desmarcar", group: "Lista", keys: "Espaço", bind: ["Space"] },
+  { id: "mark-all", label: "Selecionar todos da seção", group: "Lista", keys: "Ctrl A", bind: ["$mod+a"] },
 
   { id: "focus", label: "Focar", group: "Item", keys: "F", bind: ["f"] },
   { id: "done", label: "Concluir ou reabrir", group: "Item", keys: "X", bind: ["x"] },

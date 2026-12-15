@@ -18,7 +18,7 @@ export function Week({ sections, items, now, today, renderItem }: Props) {
   if (revealed) days.push(revealed);
 
   return (
-    <div className="list week" role="listbox" aria-label="Próximos">
+    <div className="list week" role="listbox" aria-multiselectable aria-label="Próximos">
       {days.map((date) => {
         const list = sections.find((s) => s.id === date)?.items ?? [];
         const min = busyMin(items, date);

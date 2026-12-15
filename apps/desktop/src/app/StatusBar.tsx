@@ -6,6 +6,8 @@ import type { View } from "../lib/views";
 interface Props {
   shortcut: string;
   view: View;
+  /** Há vários itens selecionados. */
+  grouped: boolean;
   onCapture: () => void;
   onPalette: () => void;
   onShortcuts: () => void;
@@ -13,7 +15,7 @@ interface Props {
 
 const first = (id: string) => keysOf(id).split(" · ")[0];
 
-export function StatusBar({ shortcut, view, onCapture, onPalette, onShortcuts }: Props) {
+export function StatusBar({ shortcut, view, grouped, onCapture, onPalette, onShortcuts }: Props) {
   const s = useSyncExternalStore(aiState.subscribe, aiState.get);
   const text =
     s.kind === "off"
@@ -25,7 +27,19 @@ export function StatusBar({ shortcut, view, onCapture, onPalette, onShortcuts }:
           : "tudo processado";
   return (
     <footer className="status">
-      {view === "inbox" ? (
+      {grouped ? (
+        <>
+          <span>
+            <span className="k">Shift J K</span> estender
+          </span>
+          <span>
+            <span className="k">{keysOf("mark")}</span> marcar
+          </span>
+          <span>
+            <span className="k">{keysOf("mark-all")}</span> todos da seção
+          </span>
+        </>
+      ) : view === "inbox" ? (
         <>
           <span>
             <span className="k">{keysOf("choose").replace(" a ", "-")}</span> escolher

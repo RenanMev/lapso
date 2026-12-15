@@ -975,7 +975,7 @@ body.capture-body {
   color: var(--muted);
 }
 
-.r.sel .meta {
+.r.sel:not(.marked) .meta {
   display: none;
 }
 
@@ -1209,6 +1209,76 @@ body.capture-body {
 .r.sel {
   background: rgba(255, 255, 255, 0.05);
 }
+
+.r.marked,
+.week .r.marked {
+  background: rgba(122, 162, 247, 0.1);
+  box-shadow: 0 0 0 1px rgba(122, 162, 247, 0.25) inset;
+}
+
+.r.marked.sel,
+.week .r.marked.sel {
+  background: rgba(122, 162, 247, 0.17);
+}
+
+.r.marked .hint {
+  display: none;
+}
+
+.r.marked .mark > span {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  border: 0;
+  border-radius: 5px;
+  background: var(--ev);
+  display: grid;
+  place-items: center;
+}
+
+.r.marked .mark > span::after {
+  content: "";
+  width: 7px;
+  height: 3.5px;
+  border: 1.8px solid #0b0b0d;
+  border-top: 0;
+  border-right: 0;
+  transform: rotate(-45deg) translate(1px, -1px);
+}
+
+.selbar {
+  flex: none;
+  max-width: calc(100% - 32px);
+  margin: 8px auto 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 16px;
+  border-radius: 12px;
+  background: #1b1b21;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 8px 24px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.selbar > span {
+  margin-right: 6px;
+  font-weight: 500;
+}
+
+.selbar .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.selbar .btn:not(:last-child) {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.07);
+}
+
 
 .empty {
   color: var(--dim);
