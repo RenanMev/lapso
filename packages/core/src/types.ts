@@ -30,7 +30,8 @@ export const parsedItemSchema = z.object({
   confidence: z.number(),
 });
 
-export type ParsedItem = z.infer<typeof parsedItemSchema>;
+/** `body`: o texto de uma nota. A IA não o devolve: só guarda os links que ela deixou de fora. */
+export type ParsedItem = z.infer<typeof parsedItemSchema> & { body?: string | null };
 
 export const classifyRequestSchema = z.object({
   text: z.string().min(1).max(4000),

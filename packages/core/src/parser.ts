@@ -8,6 +8,7 @@
  * título, preservando maiúsculas e acentos.
  */
 import type { Area, ItemType, ParsedItem } from "./types";
+import { findLinks, maskLinks } from "./links";
 import { addDays, toHHMM, toISODate } from "./dates";
 
 export interface ParseOptions {
@@ -151,7 +152,7 @@ export const splitLines = (text: string): string[] =>
   text.split(/\r?\n/).map((line) => line.replace(BULLET, "").trim()).filter(Boolean);
 
 export function splitSegments(text: string): string[] {
-  const norm = normalize(text);
+  const norm = normalize(maskLinks(text));
   const parts: string[] = [];
   let last = 0;
   let note = NOTE_PREFIX.test(norm);
@@ -478,6 +479,9 @@ const LEADING = /^\s*(?:,|-|–|e\s)\s*/i;
 
 function cleanTitle(original: string, spans: Array<[number, number]>, prefixLen: number): string {
   const chars = original.split("");
+  // Cada link vira um caractere só e volta inteiro no fim: a limpeza não mexe nele.
+  const links = findLinks(original);
+  for (const { link, at } of links) chars.fill("", at, at + link.length).splice(at, 1, "\uE000");
   for (let i = 0; i < Math.min(prefixLen, chars.length); i++) chars[i] = " ";
   for (const [a, b] of spans) for (let i = a; i < b && i < chars.length; i++) chars[i] = "\u0000";
   // Trechos removidos viram um separador; depois limpamos preposições soltas.
@@ -497,13 +501,14 @@ function cleanTitle(original: string, spans: Array<[number, number]>, prefixLen:
     .join(" ");
   title = title.replace(LEADING, "").replace(/\s{2,}/g, " ").replace(/\s+([,.!?])/g, "$1").trim();
   title = title.replace(/[.,;:\-–]+$/, "").trim();
-  return title ? title[0]!.toUpperCase() + title.slice(1) : "";
+  title = title && title[0]!.toUpperCase() + title.slice(1);
+  return title.replace(/\uE000/g, () => links.shift()!.link);
 }
 
 // ---------------------------------------------------------------------------
 
 export function parseSegment(text: string, now: Date, inheritedDate: string | null = null): ParsedItem {
-  const norm = normalize(text);
+  const norm = normalize(maskLinks(text));
   const ex = extract(norm, now);
   // Datas, horas, o momento e o aviso não dizem o que o item é: "pão depois da aula" não é uma aula.
   // Sem eles, "me lembra daqui a 10 min de tirar o bolo" perde o "de" junto com o "me lembra".
@@ -555,7 +560,7 @@ export function parse(text: string, opts: ParseOptions = {}): ParsedItem[] {
   const items: ParsedItem[] = [];
   let lastDate: string | null = null;
   for (const seg of splitSegments(text.replace(/[^\S\n]+/g, " "))) {
-    const norm = normalize(seg);
+    const norm = normalize(maskLinks(seg));
     const before = LEAD_RE.exec(norm);
     const lead = before ?? NOTICE_IN.exec(norm);
     const previous = items.at(-1);
