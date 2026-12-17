@@ -311,6 +311,17 @@ fn migrations() -> Vec<Migration> {
         description: "add_body",
         sql: r#"ALTER TABLE items ADD COLUMN body TEXT;"#,
         kind: MigrationKind::Up,
+    }, Migration {
+        version: 6,
+        description: "add_goals",
+        // `goal_period`: 'day' ou 'week' quando o progresso recomeça; `goal_at`: o dia do último progresso.
+        sql: r#"
+            ALTER TABLE items ADD COLUMN goal_target INTEGER;
+            ALTER TABLE items ADD COLUMN goal_period TEXT;
+            ALTER TABLE items ADD COLUMN goal_progress INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE items ADD COLUMN goal_at TEXT;
+        "#,
+        kind: MigrationKind::Up,
     }]
 }
 

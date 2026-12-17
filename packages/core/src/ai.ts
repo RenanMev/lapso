@@ -4,7 +4,7 @@ import { keepLinks } from "./keepLinks";
 import { MAX_LEAD } from "./parser";
 import {
   AREAS,
-  ITEM_TYPES,
+  AI_TYPES,
   classifyRequestSchema,
   classifyResponseSchema,
   type ClassifyRequest,
@@ -301,7 +301,7 @@ function openAiText(body: unknown): string {
 }
 
 const looseItemSchema = z.object({
-  type: z.enum(ITEM_TYPES),
+  type: z.enum(AI_TYPES),
   title: z.string().trim().min(1),
   date: z.string().nullable().catch(null),
   time: z.string().nullable().catch(null),

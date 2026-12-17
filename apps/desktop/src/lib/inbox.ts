@@ -1,4 +1,4 @@
-import { addDays, startOfDay, toHHMM, toISODate, type Item } from "@lapso/core";
+import { addDays, hasDay, startOfDay, toHHMM, toISODate, type Item } from "@lapso/core";
 import { freeSlots } from "./plan";
 import { dayName, durationOf } from "./views";
 
@@ -13,7 +13,7 @@ export interface Suggestion {
 }
 
 /** Por que o item está no Inbox. */
-export const reason = (item: Item) => (item.date === null && item.type !== "note" ? "sem data" : "incerto");
+export const reason = (item: Item) => (item.date === null && hasDay(item) ? "sem data" : "incerto");
 
 /** O horário do item nesse dia, se ainda não passou. */
 export function timeOn(item: Item, date: string, now: Date): string | null {
@@ -44,6 +44,8 @@ function weekend(now: Date): string {
 /** Até quatro saídas para o item, da mais provável à menos. Tudo local, sem IA. */
 export function suggestions(item: Item, items: Item[], now: Date): Suggestion[] {
   if (item.type === "note") return [{ label: "Guardar em Notas", date: item.date, time: item.time }];
+
+  if (item.type === "goal") return [{ label: "Guardar em Metas", date: item.date, time: null }];
 
   const today = toISODate(now);
   const tomorrow = toISODate(addDays(now, 1));

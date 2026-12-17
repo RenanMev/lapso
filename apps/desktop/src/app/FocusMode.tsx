@@ -129,7 +129,7 @@ export function FocusMode({ item, next, onCapture, onSpent, onDone, onDuration, 
 
   const left = timer ? timeLeft(timer, now) : 0;
   const running = timer?.endsAt != null;
-  const better = done && offer && item.type !== "event" ? betterDuration(doneSec, durationOf(item)) : null;
+  const better = done && offer && item.type !== "event" && item.type !== "goal" ? betterDuration(doneSec, durationOf(item)) : null;
 
   return (
     <div className="focus">

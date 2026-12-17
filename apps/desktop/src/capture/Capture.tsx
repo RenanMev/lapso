@@ -11,6 +11,7 @@ import {
   destinationFor,
   formatDay,
   formatDuration,
+  goalText,
   needsAi,
   noticeAt,
   parse,
@@ -47,6 +48,7 @@ interface AiPreview {
 }
 
 function when(item: ParsedItem, today: string): string {
+  if (item.type === "goal") return goalText(item, today);
   const parts: string[] = [];
   const day = item.date && formatDay(item.date, today);
   if (day || item.time) parts.push([day, item.time].filter(Boolean).join(" às "));

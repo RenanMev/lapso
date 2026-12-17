@@ -13,7 +13,7 @@
   <img src="docs/imagens/captura.gif" width="720" alt="Na barra do Lapso, a frase “dentista amanhã 10h e lembrar de pagar o boleto hoje” vira dois itens: um evento em Próximos e um lembrete em Hoje.">
 </p>
 
-Um atalho abre a barra por cima de qualquer app. Você escreve do jeito que vier, aperta `Enter` e volta ao que estava fazendo. O Lapso separa o texto em tarefas, eventos, lembretes e notas, e guarda cada um no lugar certo. Se colar uma lista, cada linha vira um item. Links ficam inteiros: no título ou, se a IA resumir uma nota, no texto dela.
+Um atalho abre a barra por cima de qualquer app. Você escreve do jeito que vier, aperta `Enter` e volta ao que estava fazendo. O Lapso separa o texto em tarefas, eventos, lembretes, notas e metas, e guarda cada um no lugar certo. Se colar uma lista, cada linha vira um item. Links ficam inteiros: no título ou, se a IA resumir uma nota, no texto dela.
 
 > [!NOTE]
 > O Lapso está no começo. Já dá para usar, mas ainda não há instalador publicado: por enquanto é preciso [rodar pelo código](#como-rodar).
@@ -27,6 +27,8 @@ Um atalho abre a barra por cima de qualquer app. Você escreve do jeito que vier
 | `reunião segunda 14h e comprar pão` | Um evento e uma tarefa, na segunda | Próximos |
 | `ideia: lista de plantas pra varanda` | Nota | Notas |
 | `comprar ração` | Tarefa sem data | Inbox |
+| `preciso ler 12 livros até 20/12` | Meta, 0 de 12 | Metas, em Hoje |
+| `estudar 2h todos os dias` | Meta de todo dia | Metas, em Hoje |
 
 Isso funciona **sem internet e sem conta**, com um parser em português que roda no seu computador. A [IA](#ligar-a-ia-opcional) é opcional e ajuda nas frases mais soltas.
 
@@ -35,6 +37,17 @@ Isso funciona **sem internet e sem conta**, com um parser em português que roda
 O que está acontecendo agora, o que vem depois e o que não tem hora marcada, com o dia inteiro ao lado. O que ficou pra trás espera no fim da lista, sem cobrança: faça hoje, escolha outro dia ou deixe pra lá.
 
 <img src="docs/imagens/hoje.png" alt="Tela Hoje: a tarefa de agora com barra de progresso, os compromissos de mais tarde, as tarefas sem horário e o que ficou pra trás. Ao lado, a linha do tempo com os itens e os horários livres.">
+
+### Metas
+
+Para o que leva mais de um dia. Ficam no fim de Hoje, sem ocupar horário, sem aviso e sem cobrança quando o prazo passa.
+
+<img src="docs/imagens/metas.png" alt="Tela Hoje com uma tarefa sem horário e, embaixo, a seção Metas: Ler 12 livros com 5 de 12 até 20/12, Estudar 2h feito hoje e Correr com 1 de 3 esta semana.">
+
+- **Com um total:** `ler 12 livros até 20/12` ou `juntar 5000 reais até dezembro`. Precisa de um número e de um prazo.
+- **Com um ritmo:** `estudar 2h por dia` ou `correr 3x por semana`. A contagem recomeça sozinha a cada dia ou semana.
+
+Aperte `+` ou clique no círculo para avançar. No menu do item, **Progresso** aceita o número direto. `X` conclui a meta de vez. Se o Lapso não reconhecer, comece com `meta:` ou troque o tipo com `Y`. Tudo isso funciona sem IA, e ela não cria nem muda metas.
 
 ### Planejar o dia
 
@@ -167,6 +180,7 @@ Ficam de fora os ajustes, o histórico do `Ctrl+Z` e as chaves de IA. Funciona s
 | Selecionar todos da seção, ou limpar a seleção | `Ctrl+A` ou `Esc` |
 | Só uma área, ou tirar o filtro | `Alt+1` a `Alt+3`, ou `Esc` |
 | Concluir | `X` |
+| Avançar a meta | `+` |
 | Adiar para amanhã | `D` |
 | Trazer para hoje | `T` |
 | Editar o texto (`Enter` entende data e hora; `Ctrl+Enter` grava só o título) | `E` ou clique duplo |

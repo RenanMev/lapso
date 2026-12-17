@@ -57,6 +57,7 @@ export const SHORTCUTS: Shortcut[] = [
 
   { id: "focus", label: "Focar", group: "Item", keys: "F", bind: ["f"] },
   { id: "done", label: "Concluir ou reabrir", group: "Item", keys: "X", bind: ["x"] },
+  { id: "advance", label: "Avançar a meta", group: "Item", keys: "+", bind: ["+", "Shift++", "="] },
   { id: "defer", label: "Adiar pra amanhã", group: "Item", keys: "D", bind: ["d"] },
   { id: "today", label: "Trazer pra hoje", group: "Item", keys: "T", bind: ["t"] },
   { id: "edit", label: "Editar o texto", group: "Item", keys: "E · ↵", bind: ["e"] },

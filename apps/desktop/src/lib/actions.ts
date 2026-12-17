@@ -1,7 +1,8 @@
 /** Ações sobre itens. Toda ação guarda o estado anterior para o Ctrl+Z. */
-import { TYPE_LABEL, addDays, formatDuration, fromISODate, toHHMM, toISODate, type Area, type Item, type ItemType } from "@lapso/core";
+import { TYPE_LABEL, addDays, formatDuration, fromISODate, goalProgress, goalText, hasDay, isCounted, isReached, toHHMM, toISODate, type Area, type Item, type ItemType } from "@lapso/core";
 import { getSetting, loadByIds, saveCapture, setCaptureStatus, setSetting, writeBody, writeItem } from "./db";
 import type { Change } from "./agent";
+import { goalPatch } from "./edit";
 import type { DayPlan } from "./plan";
 import { dayName, durationOf } from "./views";
 
@@ -112,6 +113,25 @@ export const toggleDone = (target: Target) => {
     : mutate("Reaberto", "reabertos", target, () => ({ status: "open", completedAt: null }));
 };
 
+/** Quanto já foi feito de uma meta, sem passar do alvo. */
+export const setProgress = (count: (i: Item) => number) => async (target: Target) => {
+  const day = today();
+  const next = (i: Item): Partial<Item> => ({ progress: Math.max(0, Math.min(i.target!, count(i))), progressAt: day });
+  const list = [target].flat();
+  const first = list[0]!;
+  return mutate(`Meta: ${goalText({ ...first, ...next(first), date: null }, day)}`, "avançados", list, next);
+};
+
+/** Soma 1 nas metas que ainda não chegaram ao alvo. `null`: não há o que somar. */
+export const advance = (target: Target): Promise<string | null> =>
+  // Lê do banco, um passo de cada vez: dois toques seguidos somam 2.
+  serial(async () => {
+    const day = today();
+    const now = await loadByIds([target].flat().map((i) => i.id));
+    const list = now.filter((i) => i.status === "open" && isCounted(i) && !isReached(i, day));
+    return list.length ? setProgress((i) => goalProgress(i, day) + 1)(list) : null;
+  });
+
 export const deferToTomorrow = (i: Target) =>
   mutate("Adiado pra amanhã", "adiados pra amanhã", i, () => ({ date: tomorrow(), inInbox: false, userEdited: true }));
 
@@ -204,7 +224,11 @@ export const changeDuration = (min: number) => (i: Target) =>
   mutate(`Duração: ${formatDuration(min)}`, `com ${formatDuration(min)}`, i, () => ({ durationMin: min, userEdited: true }));
 
 export const setType = (type: ItemType) => (i: Target) =>
-  mutate(`Agora é ${TYPE_LABEL[type].toLowerCase()}`, `agora são ${TYPE_LABEL[type].toLowerCase()}s`, i, () => ({ type, userEdited: true }));
+  mutate(`Agora é ${TYPE_LABEL[type].toLowerCase()}`, `agora são ${TYPE_LABEL[type].toLowerCase()}s`, i, (x) => {
+    if (type === "goal") return goalPatch(x, x.title, new Date());
+    // Nota e meta vivem sem dia; os outros tipos, sem dia, só aparecem no Inbox.
+    return { type, userEdited: true, ...(hasDay({ type }) && !x.date && { inInbox: true }) };
+  });
 
 /** O que a pessoa confirmou de um pedido à IA. Um único Ctrl+Z desfaz tudo, inclusive o que foi criado. */
 export async function applyChanges(all: Item[], changes: Change[], raw: string): Promise<string> {

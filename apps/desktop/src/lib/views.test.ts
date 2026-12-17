@@ -1,5 +1,6 @@
 import { addDays, toISODate, type Item } from "@lapso/core";
 import { describe, expect, it } from "vitest";
+import { plannable } from "./plan";
 import { buildView, lateText, navigable, pickTarget, remainingToday } from "./views";
 
 const now = new Date(2026, 11, 8, 12);
@@ -32,6 +33,24 @@ function item(id: string, offset: number, overrides: Partial<Item> = {}): Item {
     ...overrides,
   };
 }
+
+describe("metas", () => {
+  const goal = (id: string, offset: number) => item(id, offset, { type: "goal", target: 12 });
+  const goals = [goal("depois", 5), goal("hoje", 0), goal("vencida", -3)];
+
+  it("ficam todas numa seção no fim de Hoje, sem cobrar o prazo", () => {
+    const model = buildView("today", goals, now, null);
+    expect(model.sections.filter((s) => s.items.length).map((s) => [s.id, s.items.map((i) => i.id)])).toEqual([["goals", ["vencida", "hoje", "depois"]]]);
+    expect(lateText(goals[2]!, now)).toBeNull();
+    expect(pickTarget(goals[0]!, day(0))).toEqual({ view: "today" });
+  });
+
+  it("não entram em Próximos, no planejamento nem na bandeja", () => {
+    expect(buildView("upcoming", goals, now, null).sections).toEqual([]);
+    expect(plannable(goals, now)).toEqual([]);
+    expect(remainingToday(goals, now)).toEqual([]);
+  });
+});
 
 describe("buildView", () => {
   const seventh = item("seventh", 7);

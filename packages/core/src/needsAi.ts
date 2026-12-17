@@ -19,6 +19,8 @@ const DOUBT = new RegExp(
 
 export function needsAi(text: string, items: ParsedItem[]): boolean {
   if (!/\s/.test(text.trim())) return false;
+  // A IA não conhece metas: refazer a captura trocaria a meta por uma tarefa.
+  if (items.some((i) => i.type === "goal")) return false;
   if (MISREAD.test(normalize(maskLinks(text)))) return true;
   return items.some(({ type, title, confidence }) => {
     if (confidence < SURE) return true;

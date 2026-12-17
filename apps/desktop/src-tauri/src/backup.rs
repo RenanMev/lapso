@@ -14,7 +14,8 @@ use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath};
 use tauri_plugin_sql::DbInstances;
 
 /// Muda quando um arquivo novo não puder mais ser lido por um app antigo, inclusive ao ganhar um campo.
-const VERSION: u64 = 1;
+/// 2: metas. Um arquivo da versão 1 é lido sem os campos delas.
+const VERSION: u64 = 2;
 
 const NEWER: &str = "Esta cópia é de uma versão mais nova do Lapso. Atualize o app para importar.";
 const INVALID: &str = "Este arquivo não é uma cópia válida do Lapso.";
@@ -45,6 +46,14 @@ pub struct Item {
     after_id: Option<String>,
     lead_min: Option<i64>,
     body: Option<String>,
+    #[serde(default)]
+    goal_target: Option<i64>,
+    #[serde(default)]
+    goal_period: Option<String>,
+    #[serde(default)]
+    goal_progress: i64,
+    #[serde(default)]
+    goal_at: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -82,12 +91,16 @@ impl Item {
         let area = self.area.as_deref();
         !self.id.is_empty()
             && !self.capture_id.is_empty()
-            && ["task", "event", "reminder", "note"].contains(&self.r#type.as_str())
+            && ["task", "event", "reminder", "note", "goal"].contains(&self.r#type.as_str())
             && ["open", "done", "discarded"].contains(&self.status.as_str())
             && ["pending", "done", "skipped", "failed"].contains(&self.ai_status.as_str())
             && area.is_none_or(|a| ["trabalho", "pessoal", "casa"].contains(&a))
             && self.date.as_deref().is_none_or(|d| looks_like(d, "0000-00-00"))
             && self.time.as_deref().is_none_or(|t| looks_like(t, "00:00"))
+            && self.goal_target.is_none_or(|t| t > 0)
+            && self.goal_period.as_deref().is_none_or(|p| ["day", "week"].contains(&p))
+            && self.goal_progress >= 0
+            && self.goal_at.as_deref().is_none_or(|d| looks_like(d, "0000-00-00"))
             && is_stamp(&self.created_at)
             && is_stamp(&self.updated_at)
             && self.completed_at.as_deref().is_none_or(is_stamp)
@@ -102,7 +115,7 @@ fn parse(text: &str) -> Result<Vec<Item>, &'static str> {
     }
     match value["version"].as_u64() {
         Some(v) if v > VERSION => return Err(NEWER),
-        Some(VERSION) => {}
+        Some(1..=VERSION) => {}
         _ => return Err(INVALID),
     }
     let backup: Backup = serde_json::from_value(value).map_err(|_| INVALID)?;
@@ -127,7 +140,8 @@ async fn dump(pool: &SqlitePool) -> Result<(String, usize), String> {
            'in_inbox', json(iif(in_inbox, 'true', 'false')), 'ai_status', ai_status, 'ai_attempts', ai_attempts,
            'user_edited', json(iif(user_edited, 'true', 'false')), 'created_at', created_at, 'updated_at', updated_at,
            'completed_at', completed_at, 'spent_sec', spent_sec, 'moment', moment, 'after_id', after_id,
-           'lead_min', lead_min, 'body', body)
+           'lead_min', lead_min, 'body', body, 'goal_target', goal_target, 'goal_period', goal_period,
+           'goal_progress', goal_progress, 'goal_at', goal_at)
          FROM items ORDER BY created_at, id",
     )
     .fetch_all(pool)
@@ -205,12 +219,13 @@ async fn merge_in_tx(tx: &mut Transaction<'static, Sqlite>, items: &[Item], save
         "INSERT OR REPLACE INTO items
            (id, capture_id, raw, type, title, date, time, duration_min, area, confidence, status, in_inbox,
             ai_status, ai_attempts, user_edited, created_at, updated_at, completed_at, spent_sec, moment,
-            after_id, lead_min, body)
+            after_id, lead_min, body, goal_target, goal_period, goal_progress, goal_at)
          SELECT value ->> 'id', value ->> 'capture_id', value ->> 'raw', value ->> 'type', value ->> 'title',
                 value ->> 'date', value ->> 'time', value ->> 'duration_min', value ->> 'area', value ->> 'confidence',
                 value ->> 'status', value ->> 'in_inbox', value ->> 'ai_status', value ->> 'ai_attempts',
                 value ->> 'user_edited', value ->> 'created_at', value ->> 'updated_at', value ->> 'completed_at',
-                value ->> 'spent_sec', value ->> 'moment', value ->> 'after_id', value ->> 'lead_min', value ->> 'body'
+                value ->> 'spent_sec', value ->> 'moment', value ->> 'after_id', value ->> 'lead_min', value ->> 'body',
+                value ->> 'goal_target', value ->> 'goal_period', value ->> 'goal_progress', value ->> 'goal_at'
          FROM json_each(?)",
     )
     .bind(&json)
@@ -318,6 +333,10 @@ mod tests {
             after_id: None,
             lead_min: Some(5),
             body: Some("- lavanda\n- alecrim".into()),
+            goal_target: None,
+            goal_period: None,
+            goal_progress: 0,
+            goal_at: None,
         }
     }
 
@@ -341,23 +360,31 @@ mod tests {
         let note = Item { r#type: "note".into(), after_id: Some("a".into()), area: None, duration_min: None, ..item("c", 4) };
         let done = Item { status: "done".into(), completed_at: Some("2026-12-05T10:00:00.000Z".into()), ..item("d", 5) };
         let discarded = Item { status: "discarded".into(), moment: None, lead_min: None, body: None, ..item("e", 6) };
-        let all = [item("a", 2), inbox.clone(), note.clone(), done.clone(), discarded.clone()];
+        let goal = Item {
+            r#type: "goal".into(),
+            goal_target: Some(3),
+            goal_period: Some("week".into()),
+            goal_progress: 2,
+            goal_at: Some("2026-12-07".into()),
+            ..item("f", 7)
+        };
+        let all = [item("a", 2), inbox.clone(), note.clone(), done.clone(), discarded.clone(), goal.clone()];
         let from = pool().await;
         merge(&from, &all, true).await.unwrap();
         // Aqui o item ainda espera a IA; no arquivo, também.
         sqlx::query("UPDATE items SET ai_status = 'pending' WHERE id = 'b'").execute(&from).await.unwrap();
         let (text, count) = dump(&from).await.unwrap();
-        assert_eq!(count, 5);
+        assert_eq!(count, 6);
         assert!(!text.contains("ia.exemplo") && !text.contains("history"));
 
         let to = pool().await;
         let file = parse(&text).unwrap();
         assert_eq!(file[1], inbox);
-        assert_eq!(merge(&to, &file, true).await.unwrap(), counts(5, 0, 0));
+        assert_eq!(merge(&to, &file, true).await.unwrap(), counts(6, 0, 0));
         inbox.ai_status = "skipped".into();
-        assert_eq!(items(&to).await, [item("a", 2), inbox, note, done, discarded]);
-        assert_eq!(merge(&to, &file, true).await.unwrap(), counts(0, 0, 5));
-        assert_eq!(items(&to).await.len(), 5);
+        assert_eq!(items(&to).await, [item("a", 2), inbox, note, done, discarded, goal]);
+        assert_eq!(merge(&to, &file, true).await.unwrap(), counts(0, 0, 6));
+        assert_eq!(items(&to).await.len(), 6);
     }
 
     #[tokio::test]
@@ -424,7 +451,14 @@ mod tests {
         let good = file(1, vec![item("a", 2)]);
         assert_eq!(parse(&good).unwrap(), [item("a", 2)]);
         assert!(parse(&format!("\u{feff}{good}")).is_ok());
-        assert_eq!(parse(r#"{"app":"lapso","version":2,"coisas":{}}"#), Err(NEWER));
+        assert_eq!(parse(r#"{"app":"lapso","version":3,"coisas":{}}"#), Err(NEWER));
+
+        // Uma cópia de antes das metas continua valendo.
+        let mut old: serde_json::Value = serde_json::from_str(&good).unwrap();
+        for field in ["goal_target", "goal_period", "goal_progress", "goal_at"] {
+            old["items"][0].as_object_mut().unwrap().remove(field);
+        }
+        assert_eq!(parse(&old.to_string()).unwrap(), [item("a", 2)]);
 
         let broken = |change: fn(&mut Item)| {
             let mut i = item("b", 2);
@@ -446,6 +480,9 @@ mod tests {
             broken(|i| i.date = Some("10/12/2026".into())),
             broken(|i| i.time = Some("9h".into())),
             broken(|i| i.updated_at = "ontem".into()),
+            broken(|i| i.goal_period = Some("mes".into())),
+            broken(|i| i.goal_target = Some(0)),
+            broken(|i| i.goal_progress = -1),
         ] {
             assert_eq!(parse(&text), Err(INVALID), "{text}");
         }

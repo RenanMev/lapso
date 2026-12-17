@@ -1,5 +1,5 @@
 import { keysOf } from "./shortcuts";
-import { addDays, at, daysBetween, formatDay, formatDayLong, formatDuration, fromISODate, toISODate, type Area, type Item } from "@lapso/core";
+import { addDays, at, daysBetween, formatDay, formatDayLong, formatDuration, fromISODate, hasDay, toISODate, type Area, type Item } from "@lapso/core";
 
 export type View = "today" | "inbox" | "upcoming" | "notes";
 
@@ -48,7 +48,7 @@ const newestFirst = (a: Item, b: Item) => b.createdAt.localeCompare(a.createdAt)
 
 /** Item sem conclusão cujo dia ou horário já passou. */
 export function isOverdue(i: Item, now: Date): boolean {
-  if (i.status !== "open" || !i.date || i.type === "note") return false;
+  if (i.status !== "open" || !i.date || !hasDay(i)) return false;
   const today = toISODate(now);
   if (i.date < today) return true;
   if (i.date > today || !i.time || i.type === "event") return false;
@@ -86,7 +86,7 @@ export function dayHeading(date: string, today: string): string {
 
 function today(items: Item[], now: Date, revealedId?: string): ViewModel {
   const day = toISODate(now);
-  const scheduled = items.filter((i) => isOpen(i) && !i.inInbox && i.type !== "note" && i.date && i.date <= day);
+  const scheduled = items.filter((i) => isOpen(i) && !i.inInbox && hasDay(i) && i.date && i.date <= day);
 
   const timedToday = scheduled
     .filter((i) => i.date === day && i.time && !(i.type !== "event" && isOverdue(i, now)))
@@ -105,6 +105,9 @@ function today(items: Item[], now: Date, revealedId?: string): ViewModel {
   const untimed = scheduled
     .filter((i) => i.date === day && !timedToday.includes(i))
     .sort((a, b) => Number(isOverdue(b, now)) - Number(isOverdue(a, now)) || a.createdAt.localeCompare(b.createdAt));
+  const goals = items
+    .filter((i) => isOpen(i) && !i.inInbox && i.type === "goal")
+    .sort((a, b) => (a.date ?? "9").localeCompare(b.date ?? "9") || a.createdAt.localeCompare(b.createdAt));
   const done = items
     .filter((i) => i.status === "done" && (sameLocalDay(i.completedAt, day) || i.id === revealedId))
     .concat(passedEvents)
@@ -116,13 +119,14 @@ function today(items: Item[], now: Date, revealedId?: string): ViewModel {
       { id: "later", title: "Mais tarde", items: later },
       { id: "untimed", title: "Sem horário", items: untimed },
       { id: "behind", title: "Ficou pra trás", items: behind },
+      { id: "goals", title: "Metas", items: goals },
       { id: "done", title: "Concluídas", items: done, collapsible: true },
     ],
   };
 }
 
 function upcoming(items: Item[], now: Date, revealedId?: string): ViewModel {
-  const scheduled = items.filter((i) => isOpen(i) && !i.inInbox && i.type !== "note");
+  const scheduled = items.filter((i) => isOpen(i) && !i.inInbox && hasDay(i));
   const days = nextDays(now);
   const revealedDate = scheduled.find((i) => i.id === revealedId)?.date;
   const weekEnd = toISODate(addDays(now, 7));
@@ -145,6 +149,7 @@ export function pickTarget(item: Item, today: string): { view: View; revealedId?
   if (item.status === "done") return { view: "today", revealedId: item.id };
   if (item.inInbox) return { view: "inbox" };
   if (item.type === "note") return { view: "notes" };
+  if (item.type === "goal") return { view: "today" };
   if (item.date && item.date > today) return { view: "upcoming", revealedId: item.id };
   return { view: "today" };
 }
@@ -185,7 +190,7 @@ export function navigable(model: ViewModel, collapsed: Set<string>): Item[] {
 /** O que falta hoje, na ordem da tela Hoje. */
 export function remainingToday(items: Item[], now: Date): Item[] {
   const day = toISODate(now);
-  return navigable(today(items, now), new Set(["done"])).filter((i) => i.date === day);
+  return navigable(today(items, now), new Set(["done"])).filter((i) => hasDay(i) && i.date === day);
 }
 
 function minutesText(min: number): string {

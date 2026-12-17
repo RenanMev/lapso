@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { flushSync } from "react-dom";
 import { tinykeys } from "tinykeys";
-import { AREAS, ITEM_TYPES, TYPE_LABEL, formatDuration, toHHMM, toISODate, type Area, type Item } from "@lapso/core";
+import { AREAS, ITEM_TYPES, TYPE_LABEL, formatDuration, hasDay, isCounted, toHHMM, toISODate, type Area, type Item } from "@lapso/core";
 import * as actions from "../lib/actions";
 import { NO_MARKS, extend, toggle } from "../lib/select";
 import type { Change } from "../lib/agent";
@@ -48,6 +48,9 @@ function useNow(intervalMs = 15_000): Date {
   }, [intervalMs]);
   return now;
 }
+
+/** O que não vale para metas: elas não têm hora, e o dia delas é um prazo. */
+const NOT_FOR_GOALS = ["defer", "today", "time", "day-before", "day-after", "duration"];
 
 const EMPTY: Record<Exclude<View, "today">, React.ReactNode> = {
   inbox: <>Inbox zerado. Aqui chegam capturas de baixa confiança e tarefas ou lembretes sem data.</>,
@@ -181,7 +184,7 @@ export function App() {
       if (!group) clear();
       const row = e.currentTarget;
       const home = view === "upcoming" ? row : row.closest(".list");
-      const draggable = item.status === "open" && (view === "upcoming" || (view === "today" && item.type !== "note"));
+      const draggable = item.status === "open" && (view === "upcoming" || (view === "today" && hasDay(item)));
       if (draggable && home && !(e.target as Element).closest("button, input")) {
         startDrag(e, group && view === "upcoming" ? marked : [item], { home, onTap: group ? clear : undefined });
       } else if (group) clear();
@@ -234,18 +237,31 @@ export function App() {
     [targets, nav, persist, showToast],
   );
 
+  /** As metas ficam de fora do que adia ou marca hora: o dia delas é um prazo. */
+  const dated = useMemo(() => targets.filter((i) => i.type !== "goal"), [targets]);
+
+  /** Soma 1 na meta, sem tirar a seleção dela. */
+  const advance = useCallback(
+    async (list: Item[]) => {
+      if (!list.some((i) => i.status === "open" && isCounted(i))) return;
+      const label = await persist(actions.advance(list).then((l) => ({ l })));
+      if (label) showToast(label.l ?? "Essa meta já chegou lá.", label.l !== null);
+    },
+    [persist, showToast],
+  );
+
   /** Passa para o dia ao lado. Em Próximos, a seleção segue o item enquanto ele está na tela. */
   const shiftDay = useCallback(
     async (delta: 1 | -1) => {
-      const list = targets.filter((i) => actions.dayBeside(i, delta));
-      if (!list.length) return targets.length ? showToast("Não dá para passar para antes de hoje.", false) : undefined;
+      const list = dated.filter((i) => actions.dayBeside(i, delta));
+      if (!list.length) return dated.length ? showToast("Não dá para passar para antes de hoje.", false) : undefined;
       const days = nextDays(new Date());
       if (view !== "upcoming" || !list.every((i) => days.includes(actions.dayBeside(i, delta)!))) return act(actions.shiftDay(delta), list);
       setSelectedId(selected!.id);
       const label = await persist(actions.shiftDay(delta)(list));
       if (label !== null) showToast(label);
     },
-    [targets, selected, view, act, persist, showToast],
+    [dated, selected, view, act, persist, showToast],
   );
 
   const goTo = useCallback((v: View) => {
@@ -332,9 +348,16 @@ export function App() {
   };
 
   const finishFocus = async () => {
-    const label = await persist(actions.toggleDone(focused!));
-    if (label === null) return false;
-    showToast(label);
+    // Uma sessão de foco avança a meta; concluir de vez é com o X.
+    const goal = items.find((i) => i.id === focused!.id && isCounted(i));
+    const result = await persist((goal ? actions.advance(goal) : actions.toggleDone(focused!)).then((label) => ({ label })));
+    if (!result) return false;
+    if (result.label === null) {
+      showToast("Essa meta já chegou lá.", false);
+      setFocused(null);
+      return false;
+    }
+    showToast(result.label);
     return true;
   };
 
@@ -459,8 +482,9 @@ export function App() {
         },
         "mark-all": guard(markSection),
         done: guard(() => act(actions.toggleDone)),
-        defer: guard(() => act(actions.deferToTomorrow)),
-        today: guard(() => act(actions.bringToToday)),
+        advance: guard(() => advance(targets)),
+        defer: guard(() => act(actions.deferToTomorrow, dated)),
+        today: guard(() => act(actions.bringToToday, dated)),
         edit: guard(() => selected && setEditingId(selected.id)),
         focus: guard(() => selected?.status === "open" && setFocused(selected)),
         // Enter no CTA do vazio, no cabeçalho e em Planejar é do botão; nos demais focos (ex.: barra lateral) age no item.
@@ -508,7 +532,7 @@ export function App() {
         },
       }),
     );
-  }, [modal, focused, move, act, shiftDay, selected, targets, marks, markSection, choices, view, goTo, openPlan, capture, doUndo, doRedo, copy, openMenu, planning, filterArea, shortcutsOpen, noteOpen, openNote]);
+  }, [modal, focused, move, act, advance, shiftDay, selected, targets, dated, marks, markSection, choices, view, goTo, openPlan, capture, doUndo, doRedo, copy, openMenu, planning, filterArea, shortcutsOpen, noteOpen, openNote]);
 
   const item = (id: string, label: string, icon: IconName, run: () => void, keys = keysOf(id)): PaletteAction => ({
     id,
@@ -531,8 +555,9 @@ export function App() {
           ...choices.map((c, n) => item(`choice${n}`, c.label, "corner", () => act(actions.decide(c)), String(n + 1))),
           ...(selected.status === "open" ? [item("focus", "Focar", "focus", () => setFocused(selected))] : []),
           item("done", targets.every((i) => i.status === "done") ? "Reabrir" : "Concluir", "check", () => act(actions.toggleDone)),
-          item("defer", "Adiar pra amanhã", "next", () => act(actions.deferToTomorrow)),
-          item("today", "Trazer pra hoje", "sun", () => act(actions.bringToToday)),
+          ...(targets.some(isCounted) ? [item("advance", "Avançar a meta", "check", () => advance(targets))] : []),
+          item("defer", "Adiar pra amanhã", "next", () => act(actions.deferToTomorrow, dated)),
+          item("today", "Trazer pra hoje", "sun", () => act(actions.bringToToday, dated)),
           ...(view === "notes" ? [item("note-open", "Abrir a nota", "note", () => openNote(selected))] : []),
           item("edit", "Editar", "note", () => setEditingId(selected.id)),
           item("time", "Mudar a hora", "focus", () => openMenu(targets, undefined, "time")),
@@ -567,7 +592,7 @@ export function App() {
     dragged: !!drag?.items.some((i) => i.id === item.id),
     editing: editingId === item.id,
     onSelect: (e: React.MouseEvent) => click(item, e),
-    onToggle: () => persist(actions.toggleDone(item)).then((label) => label !== null && showToast(label)),
+    onToggle: () => item.status === "open" && isCounted(item) ? advance([item]) : persist(actions.toggleDone(item)).then((label) => label !== null && showToast(label)),
     onRename: (text: string, parse: boolean) => {
       setEditingId(null);
       const change = parse ? actions.edit(item, editPatch(item, text, new Date())) : actions.rename(item, text);
@@ -624,11 +649,28 @@ export function App() {
     /** O item, quando é um só: editar e focar não valem para vários. */
     const item = list.length === 1 ? list[0]! : null;
     const all = (test: (i: Item) => boolean) => list.every(test);
+    const goals = all((i) => i.type === "goal");
+    /** Numa seleção misturada, dia, hora e duração deixam as metas como estão. */
+    const movable = goals ? list : list.filter((i) => i.type !== "goal");
     const entries: MenuEntry[] = [
       { id: "copy", label: "Copiar", keys: keysOf("copy"), run: () => (selection ? writeText(selection) : copy(list)) },
       { id: "copy-when", label: "Copiar com data e hora", keys: keysOf("copy-when"), run: () => copy(list, true) },
       ...(item && pickTarget(item, today).view === "notes" ? [{ id: "note-open", label: "Abrir a nota", keys: keysOf("note-open"), run: () => showNote(item) }] : []),
       ...(item ? [{ id: "edit", label: "Editar", keys: "E", run: () => editItem(item) }] : []),
+      ...(item?.status === "open" && isCounted(item)
+        ? [
+            { id: "advance", label: "Avançar a meta", keys: keysOf("advance"), run: () => advance([item]) },
+            {
+              id: "progress",
+              label: "Progresso",
+              sub: [],
+              input: {
+                placeholder: `quantos de ${item.target}…`,
+                parse: (text: string) => (/^\d{1,9}$/.test(text.trim()) ? () => change(actions.setProgress(() => Number(text)), [item]) : null),
+              },
+            },
+          ]
+        : []),
       {
         id: "time",
         label: "Hora",
@@ -637,25 +679,25 @@ export function App() {
           placeholder: "15h, 9:30…",
           parse: (text) => {
             const time = parseTime(text, new Date());
-            return time ? () => change(actions.setTime(time), list) : null;
+            return time ? () => change(actions.setTime(time), movable) : null;
           },
         },
         sub: [
-          ...nextFree(item).map((time) => ({ id: "free", label: `Próximo horário livre · ${time}`, run: () => change(actions.setTime(time), list) })),
-          ...(list.some((i) => i.time) ? [{ id: "none", label: "Sem hora", run: () => change(actions.setTime(null), list) }] : []),
+          ...nextFree(item).map((time) => ({ id: "free", label: `Próximo horário livre · ${time}`, run: () => change(actions.setTime(time), movable) })),
+          ...(movable.some((i) => i.time) ? [{ id: "none", label: "Sem hora", run: () => change(actions.setTime(null), movable) }] : []),
         ],
       },
       {
         id: "day",
-        label: "Outro dia",
+        label: goals ? "Prazo" : "Outro dia",
         keys: keysOf("day"),
         sub: [
-          ...(all((i) => i.date === today) ? [] : [{ id: today, label: "Hoje", run: () => act(actions.bringToToday, list) }]),
+          ...(movable.every((i) => i.date === today) ? [] : [{ id: today, label: "Hoje", run: () => act(actions.bringToToday, movable) }]),
           ...nextDays(now).map((date) => ({
             id: date,
             label: dayHeading(date, today),
-            current: all((i) => i.date === date),
-            run: () => act(actions.deferTo(date), list),
+            current: movable.every((i) => i.date === date),
+            run: () => act(actions.deferTo(date), movable),
           })),
         ],
       },
@@ -678,14 +720,14 @@ export function App() {
           placeholder: "40 min, 1h30…",
           parse: (text) => {
             const min = parseDuration(text);
-            return min ? () => change(actions.changeDuration(min), list) : null;
+            return min ? () => change(actions.changeDuration(min), movable) : null;
           },
         },
         sub: [15, 30, 45, 60, 90, 120, 180].map((min) => ({
           id: String(min),
           label: formatDuration(min),
-          current: all((i) => i.durationMin === min),
-          run: () => change(actions.changeDuration(min), list),
+          current: movable.every((i) => i.durationMin === min),
+          run: () => change(actions.changeDuration(min), movable),
         })),
       },
       {
@@ -704,7 +746,8 @@ export function App() {
       { id: "discard", label: all((i) => i.inInbox) ? "Descartar" : "Excluir", keys: keysOf(all((i) => i.inInbox) ? "drop" : "discard"), run: () => act(actions.discard, list) },
     ];
     // Do que foi descartado, só dá para copiar ou trazer de volta.
-    return all((i) => i.status === "discarded") ? entries.filter((e) => ["copy", "copy-when", "done"].includes(e.id)) : entries;
+    if (all((i) => i.status === "discarded")) return entries.filter((e) => ["copy", "copy-when", "done"].includes(e.id));
+    return goals ? entries.filter((e) => !NOT_FOR_GOALS.includes(e.id)) : entries;
   };
 
   const subtitle = { today: dayText(today, today), inbox: "incertos ou sem data", upcoming: "7 dias", notes: "ideias e anotações" }[view];
@@ -910,7 +953,7 @@ export function App() {
               count={marked.length}
               actions={[
                 { id: "done", label: marked.every((i) => i.status === "done") ? "Reabrir" : "Concluir", run: () => act(actions.toggleDone) },
-                { id: "defer", label: "Amanhã", run: () => act(actions.deferToTomorrow) },
+                { id: "defer", label: "Amanhã", run: () => act(actions.deferToTomorrow, dated) },
                 { id: "day", label: "Outro dia", run: (at) => openMenu(marked, at, "day") },
                 { id: "area", label: "Área", run: (at) => openMenu(marked, at, "area") },
                 { id: "copy", label: "Copiar", run: () => copy(marked) },
@@ -920,7 +963,7 @@ export function App() {
           )}
           {paletteOpen && (
             <Palette
-              actions={paletteActions}
+              actions={paletteActions.filter((a) => dated.length || !NOT_FOR_GOALS.includes(a.id))}
               items={items}
               today={today}
               onToggle={(item) => change(actions.toggleDone, [item])}

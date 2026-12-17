@@ -1,11 +1,11 @@
-import { fromISODate, type Item } from "@lapso/core";
+import { fromISODate, hasDay, type Item } from "@lapso/core";
 import { durationOf, nextDays } from "./views";
 
 /** A partir daqui o dia está cheio. */
 export const DAY_LIMIT_MIN = 8 * 60;
 
 const on = (items: Item[], date: string) =>
-  items.filter((i) => i.status === "open" && !i.inInbox && i.type !== "note" && i.date === date);
+  items.filter((i) => i.status === "open" && !i.inInbox && hasDay(i) && i.date === date);
 
 export const busyMin = (items: Item[], date: string) => on(items, date).reduce((sum, i) => sum + durationOf(i), 0);
 
