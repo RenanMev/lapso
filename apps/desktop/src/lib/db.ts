@@ -5,6 +5,7 @@ import {
   needsInbox,
   type AiStatus,
   type Area,
+  type GoalPeriod,
   type Item,
   type ItemStatus,
   type ItemType,
@@ -52,6 +53,10 @@ interface Row {
   lead_min: number | null;
   after_id: string | null;
   body: string | null;
+  goal_target: number | null;
+  goal_period: GoalPeriod | null;
+  goal_progress: number;
+  goal_at: string | null;
 }
 
 const toItem = (r: Row): Item => ({
@@ -77,6 +82,10 @@ const toItem = (r: Row): Item => ({
   leadMin: r.lead_min,
   afterId: r.after_id,
   body: r.body,
+  target: r.goal_target,
+  period: r.goal_period,
+  progress: r.goal_progress,
+  progressAt: r.goal_at,
 });
 
 /**
@@ -112,14 +121,14 @@ export async function loadByIds(ids: string[]): Promise<Item[]> {
 
 const INSERT_ITEMS = `INSERT INTO items
   (id, capture_id, raw, type, title, date, time, duration_min, area, confidence,
-   status, in_inbox, ai_status, ai_attempts, user_edited, created_at, updated_at, completed_at, moment, lead_min, body)`;
+   status, in_inbox, ai_status, ai_attempts, user_edited, created_at, updated_at, completed_at, moment, lead_min, body, goal_target, goal_period)`;
 
 function itemValues(item: Item) {
   return [
     item.id, item.captureId, item.raw, item.type, item.title, item.date, item.time,
     item.durationMin, item.area, item.confidence, item.status, item.inInbox ? 1 : 0,
     item.aiStatus, 0, item.userEdited ? 1 : 0, item.createdAt, item.updatedAt,
-    item.completedAt, item.moment, item.leadMin, item.body,
+    item.completedAt, item.moment, item.leadMin, item.body, item.target ?? null, item.period ?? null,
   ];
 }
 
@@ -164,7 +173,7 @@ export async function saveCaptures(captures: NewCapture[]): Promise<Item[]> {
             value ->> 5, value ->> 6, value ->> 7, value ->> 8, value ->> 9,
             value ->> 10, value ->> 11, value ->> 12, value ->> 13, value ->> 14,
             value ->> 15, value ->> 16, value ->> 17, value ->> 18, value ->> 19,
-            value ->> 20
+            value ->> 20, value ->> 21, value ->> 22
      FROM json_each($1)`,
     [JSON.stringify(items.map((item) => itemValues(item)))],
   );
@@ -189,12 +198,15 @@ export async function writeItem(item: Item): Promise<boolean> {
   const result = await (await db()).execute(
     `UPDATE items SET type=$2, title=$3, date=$4, time=$5, duration_min=$6, area=$7,
        confidence=$8, status=$9, in_inbox=$10, ai_status=$11, user_edited=$12,
-       updated_at=$13, completed_at=$14, moment=$15, after_id=$16, lead_min=$17
+       updated_at=$13, completed_at=$14, moment=$15, after_id=$16, lead_min=$17,
+       goal_target=$18, goal_period=$19, goal_progress=$20, goal_at=$21
      WHERE id=$1`,
     [
       item.id, item.type, item.title, item.date, item.time, item.durationMin, item.area,
       item.confidence, item.status, item.inInbox ? 1 : 0, item.aiStatus, item.userEdited ? 1 : 0,
       item.updatedAt, item.completedAt, item.moment, item.afterId, item.leadMin,
+      // Um passo do histórico de antes das metas não tem estes campos.
+      item.target ?? null, item.period ?? null, item.progress ?? 0, item.progressAt ?? null,
     ],
   );
   return result.rowsAffected > 0;

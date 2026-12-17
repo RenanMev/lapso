@@ -1,4 +1,4 @@
-import { at, toHHMM, toISODate, type Item } from "@lapso/core";
+import { at, hasDay, toHHMM, toISODate, type Item } from "@lapso/core";
 import { bounds, buildView, durationOf } from "./views";
 
 const DAY_START = "08:00";
@@ -43,7 +43,7 @@ export function agenda(items: Item[], now: Date): Item[] {
   const day = toISODate(now);
   return items
     .filter(
-      (i) => i.status === "open" && !i.inInbox && i.type !== "note" && i.date === day && i.time && bounds(i)!.end > now,
+      (i) => i.status === "open" && !i.inInbox && hasDay(i) && i.date === day && i.time && bounds(i)!.end > now,
     )
     .sort((a, b) => a.time!.localeCompare(b.time!));
 }

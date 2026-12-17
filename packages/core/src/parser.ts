@@ -7,7 +7,7 @@
  * na versão normalizada podem ser recortados do texto original para formar o
  * título, preservando maiúsculas e acentos.
  */
-import type { Area, ItemType, ParsedItem } from "./types";
+import type { Area, GoalPeriod, ItemType, ParsedItem } from "./types";
 import { findLinks, maskLinks } from "./links";
 import { addDays, toHHMM, toISODate } from "./dates";
 
@@ -132,6 +132,30 @@ const hasWord = (norm: string, word: string) =>
   new RegExp(`(^|[^a-z0-9])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`).test(norm);
 
 // ---------------------------------------------------------------------------
+// Metas
+
+const GOAL_PREFIX = /^\s*(?:meta|objetivo)\s*[:\-]\s*/;
+const LEAD_IN = "^\\s*(?:(?:eu\\s+)?(?:preciso|tenho que|tenho de|tem que|devo|vou|quero|gostaria de)\\s+)?";
+/** Com número e prazo, estes verbos dizem uma meta. "Comprar 12 ovos até sexta" continua tarefa. */
+const GOAL_VERB = new RegExp(
+  `${LEAD_IN}(?:ler|estudar|correr|caminhar|andar|pedalar|nadar|treinar|malhar|meditar|praticar|tocar|escrever|desenhar|aprender|decorar|assistir|juntar|economizar|poupar|perder|emagrecer|vender)\\b`,
+);
+const INFINITIVE = new RegExp(`${LEAD_IN}[a-z]+[aei]r\\b`);
+
+// "todo dia 10" é todo mês, e não todo dia.
+const PER = "(?:por|ao|a cada|cada) (?:dia|semana)\\b";
+const EVERY = `(?:${PER}|todos os dias\\b|todo (?:santo )?dia\\b(?!\\s+\\d)|diariamente\\b|todas as semanas\\b|toda semana\\b|semanalmente\\b)`;
+const RHYTHM = new RegExp(`\\b${EVERY}`);
+const COUNT = "\\d{1,3}|uma?|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez";
+/** "3x por semana", "duas vezes ao dia", "3x na semana". */
+const TIMES = new RegExp(`\\b(${COUNT})\\s*(?:x|vez|vezes)\\s+(?:${EVERY}|na semana\\b(?!\\s+que))`);
+/** O "2h" de "estudar 2h por dia": duração, e não duas da manhã. */
+const HOURS_EACH = new RegExp(`(?<!\\b(?:as|pras|pelas|das)\\s+)\\b(\\d{1,2})\\s*(?:hs|hrs|horas?|h)(?:\\s*(\\d{2}))?(?=\\s+(${EVERY}))`);
+/** Até aqui, "estudar 5h todos os dias" é duração; "treinar 6h todos os dias" é horário. */
+const MAX_HOURS_EACH = 5;
+const AMOUNT = /\br\$\s*(\d{1,3}(?:\.\d{3})+|\d+)|(?<![\d.,:/])\b(\d{1,3}(?:\.\d{3})+|\d+)\s*(?!(?:ate|e|de|do|da|em|x|h|hs|hrs|horas?|mins?|minutos?)\b)[a-z]|\b(dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|quinze|vinte|trinta|quarenta|cinquenta)\s+[a-z]/;
+
+// ---------------------------------------------------------------------------
 // Divisão de uma frase em vários itens
 
 const NOTE_PREFIX = /^\s*(?:nota|ideia|anotar|obs|insight|pensamento|anotacao)\s*[:\-]\s*/;
@@ -155,12 +179,14 @@ export function splitSegments(text: string): string[] {
   const norm = normalize(maskLinks(text));
   const parts: string[] = [];
   let last = 0;
-  let note = NOTE_PREFIX.test(norm);
+  /** Uma nota ou meta com prefixo fica inteira. */
+  const whole = (s: string) => NOTE_PREFIX.test(s) || GOAL_PREFIX.test(s);
+  let note = whole(norm);
   for (const m of norm.matchAll(SPLIT_RE)) {
     if (note && !m.groups?.explicit) continue;
     parts.push(text.slice(last, m.index));
     last = m.index! + m[0].length;
-    note = NOTE_PREFIX.test(norm.slice(last));
+    note = whole(norm.slice(last));
   }
   parts.push(text.slice(last));
   return parts.map((p) => p.trim()).filter((p) => p.length > 0);
@@ -171,6 +197,8 @@ export function splitSegments(text: string): string[] {
 
 interface Extraction {
   date: string | null;
+  /** Onde a data foi dita. */
+  dateSpan: [number, number] | null;
   time: string | null;
   durationMin: number | null;
   /** Trechos [início, fim) a remover do título. */
@@ -204,7 +232,7 @@ function nextWeekday(now: Date, target: number, allowToday: boolean): Date {
 }
 
 function extract(norm: string, now: Date): Extraction {
-  const ex: Extraction = { date: null, time: null, durationMin: null, spans: [], periodHint: null, leadMin: null, lead: null, moment: null };
+  const ex: Extraction = { date: null, dateSpan: null, time: null, durationMin: null, spans: [], periodHint: null, leadMin: null, lead: null, moment: null };
   // Cópia que vai sendo "apagada" para que um trecho não seja usado duas vezes.
   let work = norm;
 
@@ -229,6 +257,12 @@ function extract(norm: string, now: Date): Extraction {
   }
   const noticeIn = lead || NOTE_PREFIX.test(norm) ? null : take(NOTICE_IN);
   if (noticeIn) ex.lead = [noticeIn.index, noticeIn.index + noticeIn[0].length];
+
+  const each = HOURS_EACH.exec(work);
+  if (each && (new RegExp(PER).test(each[3]!) || (GOAL_VERB.test(norm) && Number(each[1]) <= MAX_HOURS_EACH))) {
+    take(HOURS_EACH);
+    ex.durationMin = Number(each[1]) * 60 + Number(each[2] ?? 0);
+  }
 
   // Duração: "por 2h", "durante 30 min", "de 1 hora"
   const dur = take(
@@ -378,6 +412,19 @@ function extract(norm: string, now: Date): Extraction {
           return d;
         },
       ],
+      [
+        // "até dezembro" vale até o último dia do mês.
+        new RegExp(`\\bate\\s+(?:o\\s+)?(?:(?:fim|final)\\s+de\\s+)?(${MONTHS.join("|")})(?:\\s+de\\s+(\\d{4}))?\\b`),
+        (m) => {
+          const month = MONTHS.indexOf(m[1]!);
+          const year = m[2] ? Number(m[2]) : now.getFullYear() + (month < now.getMonth() ? 1 : 0);
+          return new Date(year, month + 1, 0);
+        },
+      ],
+      [
+        /\bate\s+o\s+(?:fim|final)\s+do\s+(mes|ano)\b/,
+        (m) => new Date(now.getFullYear(), m[1] === "mes" ? now.getMonth() + 1 : 12, 0),
+      ],
     ];
     for (const [re, fn] of rules) {
       re.lastIndex = 0;
@@ -387,6 +434,7 @@ function extract(norm: string, now: Date): Extraction {
       if (!d) continue;
       take(re);
       ex.date = toISODate(d);
+      ex.dateSpan = ex.spans.at(-1)!;
       break;
     }
   }
@@ -461,6 +509,61 @@ function classify(norm: string, hasTime: boolean): Classification {
   return { type: "task", confidence: 0.5, prefixLen: 0 };
 }
 
+interface GoalFound {
+  target: number | null;
+  period: GoalPeriod | null;
+  date: string | null;
+  spans: Array<[number, number]>;
+  prefixLen: number;
+  confidence: number;
+}
+
+/** "preciso ler 12 livros até 20/12", "estudar 2h todos os dias", "correr 3x por semana" ou "meta: …". */
+function findGoal(norm: string, ex: Extraction, now: Date): GoalFound | null {
+  const prefix = GOAL_PREFIX.exec(norm);
+  // Com hora marcada, é um compromisso ou um lembrete.
+  if (!prefix && ((ex.time && !ex.periodHint) || ["note", "reminder"].includes(classify(norm, false).type))) return null;
+
+  const spans: Array<[number, number]> = [];
+  let rest = norm;
+  const cut = (from: number, to: number) => {
+    spans.push([from, to]);
+    rest = rest.slice(0, from).padEnd(to) + rest.slice(to);
+  };
+
+  let deadline = false;
+  if (ex.dateSpan) {
+    const [from, to] = ex.dateSpan;
+    const until = /\bate(?:\s+[oa])?\s+$/.exec(norm.slice(0, from));
+    deadline = !!until || norm.slice(from, to).startsWith("ate ");
+    cut(until?.index ?? from, to);
+  }
+  const base = {
+    date: ex.dateSpan && ex.date,
+    spans,
+    prefixLen: prefix ? prefix[0].length : new RegExp(LEAD_IN).exec(norm)![0].length,
+    confidence: prefix ? 0.9 : 0.85,
+  };
+
+  const times = TIMES.exec(rest);
+  const rhythm = times ?? RHYTHM.exec(rest);
+  if (rhythm) {
+    const quantity = /\d|\b(?:uma|meia) hora\b/.test(rest) || AMOUNT.test(rest);
+    if (!prefix && !times && !(quantity && INFINITIVE.test(norm))) return null;
+    cut(rhythm.index, rhythm.index + rhythm[0].length);
+    const period = /seman/.test(rhythm[0]) ? "week" : "day";
+    return { ...base, period, target: times ? Math.max(1, toNumber(times[1]!)) : 1 };
+  }
+
+  const amount = AMOUNT.exec(rest);
+  const found = amount && (amount[1] ?? amount[2] ?? amount[3])!;
+  const target = found ? (NUMBER_WORDS[found] ?? Number(found.replace(/\./g, ""))) || null : null;
+  // "estudar 3 capítulos até amanhã" ainda é coisa de um dia.
+  const far = deadline && ex.date! > toISODate(addDays(now, 1));
+  if (!prefix && !(target && far && GOAL_VERB.test(norm))) return null;
+  return { ...base, period: null, target };
+}
+
 export function detectArea(norm: string): Area | null {
   let best: Area | null = null;
   let bestScore = 0;
@@ -516,8 +619,16 @@ export function parseSegment(text: string, now: Date, inheritedDate: string | nu
   for (const span of [ex.moment, ...ex.spans]) {
     if (span) subject = subject.slice(0, span[0]).padEnd(span[1]) + subject.slice(span[1]);
   }
-  const cls = classify(subject, ex.time !== null);
   const area = detectArea(subject);
+  const goal = findGoal(norm, ex, now);
+  if (goal) {
+    const { target, period, date, spans, prefixLen, confidence } = goal;
+    const title = cleanTitle(text, spans, prefixLen);
+    if (title.length > 1) {
+      return { type: "goal", title, date, time: null, durationMin: null, moment: null, leadMin: null, area, confidence, target, period };
+    }
+  }
+  const cls = classify(subject, ex.time !== null);
   let moment = ex.moment && text.slice(...ex.moment).toLowerCase();
 
   let date = ex.date;
@@ -554,6 +665,10 @@ export function parseSegment(text: string, now: Date, inheritedDate: string | nu
   };
 }
 
+/** O texto de uma meta, com ou sem o "meta:". */
+export const parseGoal = (text: string, now: Date): ParsedItem =>
+  parseSegment(GOAL_PREFIX.test(normalize(text)) ? text : `meta: ${text}`, now);
+
 /** Transforma um texto livre em um ou mais itens. */
 export function parse(text: string, opts: ParseOptions = {}): ParsedItem[] {
   const now = opts.now ?? new Date();
@@ -573,7 +688,8 @@ export function parse(text: string, opts: ParseOptions = {}): ParsedItem[] {
       }
     }
     const item = parseSegment(seg, now, lastDate);
-    if (item.date) lastDate = item.date;
+    // O prazo de uma meta não é o dia do que vem depois.
+    if (item.date && item.type !== "goal") lastDate = item.date;
     items.push(item);
   }
   return items;

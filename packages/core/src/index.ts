@@ -4,6 +4,7 @@ export * from "./parser";
 export * from "./links";
 export * from "./keepLinks";
 export * from "./route";
+export * from "./goal";
 export * from "./apiUrl";
 export * from "./ai";
 export * from "./audio";

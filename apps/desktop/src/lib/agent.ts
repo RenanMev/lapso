@@ -97,7 +97,8 @@ export function conversation() {
   return async (ais: AiConfig[], turns: Turn[], signal?: AbortSignal): Promise<AiUse & { reply: string; changes: Change[] }> => {
     const now = new Date();
     const today = toISODate(now);
-    const items = (await loadItems()).filter((i) => i.status === "open");
+    // As metas ficam de fora: "joga o resto pra amanhã" não pode mudar o prazo delas.
+    const items = (await loadItems()).filter((i) => i.status === "open" && i.type !== "goal");
     const find = (a: unknown) => items.find((i) => i.id === idOf(a));
     const changes: Change[] = [];
     const propose = (item: Item, patch: Partial<Item>) => {

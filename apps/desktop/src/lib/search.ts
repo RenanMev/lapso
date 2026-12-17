@@ -60,7 +60,7 @@ export function resultWhen(i: Item, today: string): string {
     return i.date ? [formatDay(i.date, today), i.time ?? i.moment].filter(Boolean).join(" ") : "";
   }
   const done = i.status === "done";
-  const word = (done ? "concluíd" : "descartad") + (i.type === "task" || i.type === "note" ? "a" : "o");
+  const word = (done ? "concluíd" : "descartad") + (["task", "note", "goal"].includes(i.type) ? "a" : "o");
   const day = toISODate(new Date((done && i.completedAt) || i.updatedAt));
   const near = Math.abs(daysBetween(day, today)) <= 1;
   const year = day.slice(0, 4) === today.slice(0, 4) ? "" : ` ${day.slice(0, 4)}`;

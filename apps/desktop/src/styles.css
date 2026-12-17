@@ -11,6 +11,7 @@
   --tk: #d4d4d8;
   --rm: #d9a441;
   --nt: #6fc3b2;
+  --gl: #b79cf0;
   --ok: #5fbf8a;
   --danger: #f87171;
   --sans: "Inter Variable", "Inter", system-ui, sans-serif;
@@ -125,6 +126,7 @@ svg.i {
 .t-event { --c: var(--ev); }
 .t-reminder { --c: var(--rm); }
 .t-note { --c: var(--nt); }
+.t-goal { --c: var(--gl); }
 
 @keyframes slideIn {
   from {
@@ -1221,6 +1223,22 @@ body.capture-body {
 
 .mark:hover .cb {
   border-color: #77777f;
+}
+
+.cb.goal {
+  border: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--c) var(--done, 0%), #45454d 0);
+  mask: radial-gradient(circle, transparent 4.5px, #000 5px);
+}
+
+.cb.goal.full {
+  mask: none;
+}
+
+.r .count {
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .evbar {

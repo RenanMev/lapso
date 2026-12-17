@@ -4,12 +4,29 @@ import {
   destinationFor,
   formatDay,
   formatDuration,
+  goalText,
   normalize,
+  parseGoal,
   parseSegment,
   toISODate,
   type Destination,
   type Item,
 } from "@lapso/core";
+
+/** O que muda ao virar meta, ou ao editar o texto de uma. O que o texto não diz continua como estava. */
+export function goalPatch(item: Item, text: string, now: Date): Partial<Item> {
+  const patch: Partial<Item> = { type: "goal", time: null, moment: null, leadMin: null, afterId: null, inInbox: false, userEdited: true };
+  if (!text.trim()) return patch;
+  const p = parseGoal(text.trim(), now);
+  // Curto demais para o parser: fica como foi escrito, sem o "meta:" que parseGoal põe.
+  patch.title = p.type === "goal" ? p.title : text.trim();
+  if (p.date) patch.date = p.date;
+  if (p.period) {
+    Object.assign(patch, { target: p.target, period: p.period });
+    if (p.period !== item.period) patch.progress = 0;
+  } else if (p.target && !item.period) patch.target = p.target;
+  return patch;
+}
 
 /**
  * O que muda num item ao salvar a edição do texto. O texto passa pelo parser,
@@ -17,6 +34,7 @@ import {
  */
 export function editPatch(item: Item, text: string, now: Date): Partial<Item> {
   const p = parseSegment(text.trim(), now);
+  if (item.type === "goal" || (item.type === "task" && p.type === "goal")) return goalPatch(item, text, now);
   const patch: Partial<Item> = { title: p.title.trim() || item.title, userEdited: true };
 
   // Tarefa é o que o parser supõe sem pista; um tipo mais preciso vale, o contrário não.
@@ -47,7 +65,7 @@ export const destinationOf = (item: Item, today: string): Destination =>
 export function describe(item: Item, today: string): string {
   const parts = [
     TYPE_LABEL[item.type],
-    item.date && formatDay(item.date, today),
+    item.type === "goal" ? goalText(item, today) : item.date && formatDay(item.date, today),
     item.time ?? item.moment,
     item.durationMin && item.durationMin !== 60 && formatDuration(item.durationMin),
     item.area && item.area[0]!.toUpperCase() + item.area.slice(1),

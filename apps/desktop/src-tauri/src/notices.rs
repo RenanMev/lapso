@@ -75,7 +75,7 @@ async fn take_due(pool: &SqlitePool, events: bool, lead: i64, now: &str) -> Resu
                                      '-' || COALESCE(lead_min, CASE WHEN ?1 THEN ?4 ELSE 0 END) || ' minutes') AS early,
                             strftime('%Y-%m-%d %H:%M', updated_at, 'localtime') AS touched
                      FROM items
-                     WHERE status = 'open' AND in_inbox = 0 AND type <> 'note' AND (type = 'event') = ?1
+                     WHERE status = 'open' AND in_inbox = 0 AND type NOT IN ('note', 'goal') AND (type = 'event') = ?1
                        AND date IS NOT NULL AND time IS NOT NULL
                    )
                  )
@@ -337,7 +337,7 @@ mod tests {
 
     #[tokio::test]
     async fn so_avisa_o_que_esta_de_pe() {
-        for change in ["status = 'done'", "status = 'discarded'", "in_inbox = 1", "type = 'note'", "time = NULL", "date = NULL"] {
+        for change in ["status = 'done'", "status = 'discarded'", "in_inbox = 1", "type = 'note'", "type = 'goal'", "time = NULL", "date = NULL"] {
             let pool = pool().await;
             at(&pool, "09:00", false).await;
             add(&pool, "task", "boleto", "10:00").await;

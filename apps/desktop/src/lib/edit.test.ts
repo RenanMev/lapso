@@ -35,6 +35,13 @@ function item(title: string, overrides: Partial<Item> = {}): Item {
 }
 
 group("editPatch", () => {
+  it("numa meta, guarda o alvo que o texto não diz, e um título curto não ganha o prefixo", () => {
+    const goal = item("Ler 12 livros", { type: "goal", target: 12 });
+    expect(editPatch(goal, "Ler 15 livros", now)).toMatchObject({ title: "Ler 15 livros", target: 15 });
+    expect(editPatch(goal, "Ler mais", now)).not.toHaveProperty("target");
+    expect(editPatch(goal, "X", now).title).toBe("X");
+  });
+
   it("tira a data e a hora do título e tira o item do Inbox", () => {
     const patch = editPatch(item("Comprar ração", { inInbox: true }), "comprar ração amanhã 9h", now);
     expect(patch).toMatchObject({ title: "Comprar ração", date: "2026-12-11", time: "09:00", inInbox: false });

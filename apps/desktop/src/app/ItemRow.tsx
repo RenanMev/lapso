@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { TYPE_LABEL, formatDay, formatDuration, noticeAt, toISODate, type Item } from "@lapso/core";
+import { TYPE_LABEL, formatDay, formatDuration, goalProgress, goalText, hasDay, isCounted, isReached, noticeAt, toISODate, type Item } from "@lapso/core";
 import { describe, editPatch } from "../lib/edit";
 import { reason, type Suggestion } from "../lib/inbox";
 import { focusText, lateText, type Focus, type View } from "../lib/views";
@@ -37,6 +37,7 @@ function hints(item: Item, view: View): Array<[string, string]> {
   if (item.status === "done") return [["X", "reabrir"]];
   if (view === "upcoming") return [["X", "concluir"], ["E", "editar"], ["T", "trazer pra hoje"]];
   if (view === "notes") return [["↵", "abrir"], ["X", "concluir"], ["E", "editar"]];
+  if (item.type === "goal") return [...(isCounted(item) ? [["+", "avançar"] as [string, string]] : []), ["X", "concluir"], ["E", "editar"]];
   return [["F", "focar"], ["X", "concluir"], ["D", "adiar"], ["E", "editar"]];
 }
 
@@ -80,6 +81,10 @@ export function ItemRow({ item, view, now, today, focus, behind, decide, selecte
     view !== "inbox" && item.area && item.area[0]!.toUpperCase() + item.area.slice(1),
   ].filter(Boolean);
 
+  const goal = item.type === "goal" && item.status === "open" ? goalText(item, today) : "";
+  /** Numa meta com contagem, a marca soma 1; nos demais itens, conclui. */
+  const counts = item.status === "open" && isCounted(item);
+
   const current = focus?.kind === "current";
   const progress = current
     ? Math.min(1, Math.max(0, (now.getTime() - focus.start.getTime()) / (focus.end.getTime() - focus.start.getTime())))
@@ -107,7 +112,7 @@ export function ItemRow({ item, view, now, today, focus, behind, decide, selecte
       <span className="tm">{column}</span>
       <button
         className="mark"
-        aria-label={item.status === "done" ? "Reabrir" : `Concluir ${TYPE_LABEL[item.type].toLowerCase()}`}
+        aria-label={item.status === "done" ? "Reabrir" : counts ? "Avançar meta" : `Concluir ${TYPE_LABEL[item.type].toLowerCase()}`}
         title={TYPE_LABEL[item.type]}
         onClick={(e) => {
           e.stopPropagation();
@@ -115,7 +120,12 @@ export function ItemRow({ item, view, now, today, focus, behind, decide, selecte
         }}
         tabIndex={-1}
       >
-        <span className={item.type === "event" ? "evbar" : item.type === "note" ? "dot" : "cb"} />
+        <span
+          className={
+            item.type === "event" ? "evbar" : item.type === "note" ? "dot" : item.type === "goal" && item.status === "open" ? `cb goal${isReached(item, today) ? " full" : ""}` : "cb"
+          }
+          style={counts ? ({ "--done": `${(goalProgress(item, today) / item.target!) * 100}%` } as React.CSSProperties) : undefined}
+        />
       </button>
       {editing ? (
         <span className="edit-wrap">
@@ -145,6 +155,7 @@ export function ItemRow({ item, view, now, today, focus, behind, decide, selecte
         </span>
       )}
       <span className="end">
+        {goal && <span className="count">{goal}</span>}
         <span className="meta">
           {view === "inbox" && item.raw.trim() !== item.title.trim() && <span className="raw">“{item.raw}”</span>}
           {info.map((t) => (
@@ -179,7 +190,7 @@ export function ItemRow({ item, view, now, today, focus, behind, decide, selecte
               {choice.label} <span className="k">{n + 1}</span>
             </button>
           ))}
-          {item.type !== "note" && <OtherDay today={today} onPick={decide.onDay} />}
+          {hasDay(item) && <OtherDay today={today} onPick={decide.onDay} />}
           <span className="keys">
             <span className="k">↵</span> aceitar
             <span className="k">E</span> editar
