@@ -36,6 +36,7 @@ Siga [Como rodar](README.md#como-rodar). Não precisa de nenhuma chave para trab
 | O que vai para o Inbox | `packages/core/src/route.ts` |
 | Telas e atalhos | `apps/desktop/src/app` |
 | Barra de captura | `apps/desktop/src/capture` |
+| Nota do dia | `apps/desktop/src/nota` e `apps/desktop/src-tauri/src/nota.rs` |
 | Banco, ações e desfazer | `apps/desktop/src/lib` |
 | Janelas, bandeja e atalho global | `apps/desktop/src-tauri/src` |
 | Exportar e importar | `apps/desktop/src-tauri/src/backup.rs` |

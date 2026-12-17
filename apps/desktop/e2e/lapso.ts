@@ -125,7 +125,12 @@ class Lapso {
       case "stop_recording":
       case "discard_recording":
         return null;
+      case "nota_shown":
+        return false;
+      case "nota_ready":
+        return { side: "end", tab: false, drag: false, pinned: true, stow: false, pull: [null, null] };
     }
+    if (/^nota_/.test(cmd)) return null;
     if (/^plugin:(window|autostart)\|/.test(cmd)) return null;
     throw `comando sem simulação: ${cmd}`;
   }
@@ -188,7 +193,7 @@ export const aiAnswer = (items: object[]): Answer => ({
   body: JSON.stringify({ choices: [{ message: { content: JSON.stringify({ items }) } }] }),
 });
 
-export const test = base.extend<{ lapso: Lapso; open: (label?: "main" | "capture" | "tray") => Promise<Page> }>({
+export const test = base.extend<{ lapso: Lapso; open: (label?: "main" | "capture" | "tray" | "nota") => Promise<Page> }>({
   lapso: async ({}, use) => use(new Lapso()),
   open: async ({ context, lapso }, use) => {
     const errors: unknown[] = [];

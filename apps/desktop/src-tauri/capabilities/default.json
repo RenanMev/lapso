@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissões das janelas principal, de captura e do painel da bandeja",
-  "windows": ["main", "capture", "tray"],
+  "description": "Permissões das janelas principal, de captura, do painel da bandeja e da nota do dia",
+  "windows": ["main", "capture", "tray", "nota"],
   "permissions": [
     "core:default",
     "core:window:allow-set-size",

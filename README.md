@@ -38,6 +38,18 @@ O que está acontecendo agora, o que vem depois e o que não tem hora marcada, c
 
 <img src="docs/imagens/hoje.png" alt="Tela Hoje: a tarefa de agora com barra de progresso, os compromissos de mais tarde, as tarefas sem horário e o que ficou pra trás. Ao lado, a linha do tempo com os itens e os horários livres.">
 
+### Nota do dia (Windows)
+
+A lista de hoje numa janelinha por cima das outras, para não perder o dia de vista. Dá para concluir ali mesmo.
+
+<img src="docs/imagens/nota-do-dia.png" width="324" alt="Nota do dia com 1 de 4 itens feitos: a tarefa de agora em destaque, uma reunião, uma tarefa sem horário, a concluída riscada no fim e um link para um item de outros dias.">
+
+- **Arraste pelo título:** perto de uma borda, ela gruda.
+- **Empurre para fora**, na esquerda ou na direita, e ela vira uma aba. Passe o mouse para espiar e clique para abrir.
+- **Solte o alfinete** para ela ficar atrás das outras janelas.
+
+Vem desligada. Ligue em Ajustes, **Geral**, ou no menu da bandeja. Ela volta no lugar em que você deixou.
+
 ### Metas
 
 Para o que leva mais de um dia. Ficam no fim de Hoje, sem ocupar horário, sem aviso e sem cobrança quando o prazo passa.
@@ -168,6 +180,7 @@ Ficam de fora os ajustes, o histórico do `Ctrl+Z` e as chaves de IA. Funciona s
 | Na busca: abrir, concluir ou reabrir, copiar e mais ações | `Enter`, `Ctrl+Enter`, `Ctrl+C` e `Tab` |
 | Na busca: Tudo, Abertos, Concluídos ou Notas, e incluir descartados | `Alt+1` a `Alt+4`, e `Alt+5` |
 | Na bandeja: descer ou subir, concluir ou abrir no Lapso | `J` ou `K`, `X` ou `Enter` |
+| Na nota do dia, com o título em foco: levar a uma borda, ou guardar na lateral em que já está | `←` `→` `↑` `↓` |
 | Ver todos os atalhos | `?` ou `Ctrl+/` |
 | Ajustes | `Ctrl+,` |
 | Ir para Hoje, Inbox, Próximos ou Notas | `G H`, `G I`, `G P` ou `G N` |
