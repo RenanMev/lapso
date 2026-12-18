@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { OPTIONAL_TOOLS } from "../lib/agent";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { getAiMode, keyChanged, processQueue, setAiMode, type AiMode } from "../lib/ai";
 import { DEFAULT_VOICE_SHORTCUT, getVoiceSettings, syncVoiceShortcut } from "../lib/audio";
@@ -73,6 +74,8 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
   const [toolsOff, setToolsOff] = useState<string[]>([]);
   const [autostart, setAutostart] = useState(false);
   const [autostartError, setAutostartError] = useState("");
+  /** `null` onde a nota não existe (fora do Windows). */
+  const [nota, setNota] = useState<boolean | null>(null);
   const [shortcut, setShortcut] = useState(status?.accelerator ?? "");
   const [shortcutError, setShortcutError] = useState<string | null>(null);
   const [notices, setNotices] = useState<Notices | null>(null);
@@ -96,7 +99,13 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
     });
     isEnabled().then(setAutostart).catch(() => setAutostart(false));
     invoke<typeof mics>("list_microphones").then(setMics, () => {});
-    return () => window.clearTimeout(messageTimer.current);
+    invoke<boolean>("nota_shown").then(setNota, () => {});
+    // Também muda pela bandeja, com os Ajustes abertos.
+    const unNota = listen<boolean>("nota-shown", ({ payload }) => setNota(payload));
+    return () => {
+      window.clearTimeout(messageTimer.current);
+      unNota.then((f) => f());
+    };
   }, []);
 
   useLayoutEffect(() => {
@@ -220,6 +229,15 @@ export function Settings({ status, onClose }: { status: ShortcutStatus | null; o
           error={autostartError}
           onChange={(on) => void changeAutostart(on)}
         />
+        {nota !== null && (
+          <SwitchRow
+            id="nota"
+            label="Nota do dia"
+            help="A lista de hoje numa janela que gruda nas bordas da tela."
+            checked={nota}
+            onChange={(on) => void save(() => invoke("nota_show", { on }))}
+          />
+        )}
         {status?.wayland && (
           <p className="help foot">
             No Wayland, se o atalho não disparar, crie um atalho do sistema que rode <code>lapso --capture</code>, ou <code>lapso --voice</code> para falar.

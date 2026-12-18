@@ -5,6 +5,8 @@ mod ai;
 mod audio;
 mod backup;
 mod capture_db;
+#[cfg(windows)]
+mod nota;
 mod notices;
 mod panel;
 
@@ -327,7 +329,10 @@ fn migrations() -> Vec<Migration> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.manage(nota::Nota::default());
+    builder
         // Primeiro: uma segunda execução (ex.: `lapso --capture`) só avisa a que já está aberta.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             let voice = argv.iter().any(|a| a == "--voice");
@@ -380,13 +385,35 @@ pub fn run() {
             audio::start_recording,
             audio::stop_recording,
             audio::discard_recording,
-            audio::transcribe_recording
+            audio::transcribe_recording,
+            #[cfg(windows)]
+            nota::nota_ready,
+            #[cfg(windows)]
+            nota::nota_shown,
+            #[cfg(windows)]
+            nota::nota_show,
+            #[cfg(windows)]
+            nota::nota_pin,
+            #[cfg(windows)]
+            nota::nota_area,
+            #[cfg(windows)]
+            nota::nota_drag,
+            #[cfg(windows)]
+            nota::nota_drop,
+            #[cfg(windows)]
+            nota::nota_tab,
+            #[cfg(windows)]
+            nota::nota_arrow,
         ])
         .on_window_event(|window, event| match event {
             // Fechar só esconde: o app continua na bandeja e o atalho segue ativo.
             WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 let _ = window.hide();
+                #[cfg(windows)]
+                if window.label() == nota::LABEL {
+                    nota::show(window.app_handle(), false);
+                }
             }
             // Clicar fora da barra de captura fecha a barra.
             WindowEvent::Focused(false) if window.label() == "capture" => {
@@ -421,8 +448,15 @@ pub fn run() {
                 if cfg!(target_os = "linux") && config.label == panel::LABEL {
                     continue;
                 }
+                // A nota do dia ainda só existe no Windows.
+                if cfg!(not(windows)) && config.label == "nota" {
+                    continue;
+                }
                 WebviewWindowBuilder::from_config(&handle, config)?.build()?;
             }
+
+            #[cfg(windows)]
+            nota::start(&handle);
 
             // Bandeja (Windows) / área de indicadores (Linux).
             let capture_i = MenuItem::with_id(app, "capture", "Capturar", true, None::<&str>)?;
@@ -430,6 +464,8 @@ pub fn run() {
             let sep = PredefinedMenuItem::separator(app)?;
             let quit_i = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&capture_i, &open_i, &sep, &quit_i])?;
+            #[cfg(windows)]
+            menu.insert(&MenuItem::with_id(app, "nota", "Nota do dia", true, None::<&str>)?, 2)?;
             let mut tray = TrayIconBuilder::with_id("lapso-tray")
                 .tooltip("Lapso")
                 .menu(&menu)
@@ -437,6 +473,8 @@ pub fn run() {
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "capture" => show_capture_window(app, false),
                     "open" => show_main_window(app),
+                    #[cfg(windows)]
+                    "nota" => nota::toggle(app),
                     "quit" => app.exit(0),
                     _ => {}
                 })

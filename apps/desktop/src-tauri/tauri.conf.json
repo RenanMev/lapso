@@ -55,6 +55,21 @@
         "focus": false,
         "theme": "Dark",
         "backgroundColor": "#0a0a0d"
+      },
+      {
+        "label": "nota",
+        "create": false,
+        "title": "Lapso · Nota do dia",
+        "width": 324,
+        "height": 460,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "visible": false,
+        "focus": false
       }
     ],
     "security": {
