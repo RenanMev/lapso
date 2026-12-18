@@ -1,22 +1,14 @@
-/**
- * Regras da Sincronização (docs/adr/0003-regras-da-sincronizacao.md).
- * Funções puras, usadas pelo app e pelo servidor.
- */
 
-/** Quem fez a Alteração. A pessoa vence a IA. */
 export type Origin = "person" | "ai";
 
-/** Relógio lógico híbrido: tempo físico em ms e um contador para o mesmo ms. */
 export interface Clock {
   ms: number;
   counter: number;
 }
 
-/** Uma mudança num campo de um item, feita num Aparelho. */
 export interface Change {
   itemId: string;
   field: string;
-  /** No tempo de foco (`spentSec`), é o acréscimo em segundos. */
   value: unknown;
   clock: Clock;
   device: string;
@@ -30,26 +22,20 @@ interface FieldState {
   origin: Origin;
 }
 
-/** Um item visto pela Sincronização: o valor vencedor de cada campo e os acréscimos de foco. */
 export interface SyncedItem {
   id: string;
   fields: Readonly<Record<string, FieldState>>;
-  /** Acréscimos de foco por Alteração, para não somar a mesma duas vezes. */
   focus: Readonly<Record<string, number>>;
 }
 
-/** Campos que não mudam depois da criação. */
 export const CREATION_FIELDS: readonly string[] = ["id", "captureId", "raw", "createdAt"];
-/** O tempo de foco trafega como acréscimo e é somado. */
 export const FOCUS_FIELD = "spentSec";
 
-/** Avança o relógio para um evento local. */
 export function tickClock(last: Clock | null, nowMs: number): Clock {
   if (!last || nowMs > last.ms) return { ms: nowMs, counter: 0 };
   return { ms: last.ms, counter: last.counter + 1 };
 }
 
-/** Avança o relógio ao receber uma Alteração, para ficar à frente dela. */
 export function receiveClock(last: Clock | null, remote: Clock, nowMs: number): Clock {
   const prev = last ?? { ms: 0, counter: -1 };
   const ms = Math.max(prev.ms, remote.ms, nowMs);
@@ -61,7 +47,6 @@ export function receiveClock(last: Clock | null, remote: Clock, nowMs: number): 
   return { ms, counter: 0 };
 }
 
-/** Ordena por relógio e desempata pelo Aparelho. */
 export function compareClocks(
   a: { clock: Clock; device: string },
   b: { clock: Clock; device: string },
@@ -71,12 +56,10 @@ export function compareClocks(
   return a.device < b.device ? -1 : a.device > b.device ? 1 : 0;
 }
 
-/** Identifica uma Alteração: um Aparelho não repete relógio. */
 export function changeKey(change: Pick<Change, "itemId" | "field" | "clock" | "device">): string {
   return `${change.itemId}|${change.field}|${change.device}|${change.clock.ms}|${change.clock.counter}`;
 }
 
-/** Diz se `next` vence `current` no mesmo campo. */
 function wins(next: FieldState, current: FieldState | undefined, field: string): boolean {
   if (!current) return true;
   if (CREATION_FIELDS.includes(field)) return false;
@@ -88,7 +71,6 @@ export function emptyItem(id: string): SyncedItem {
   return { id, fields: {}, focus: {} };
 }
 
-/** Aplica uma Alteração. Não muda o item recebido. */
 export function applyChange(item: SyncedItem, change: Change): SyncedItem {
   if (change.itemId !== item.id) return item;
   if (change.field === FOCUS_FIELD) {
@@ -110,7 +92,6 @@ export function applyChanges(item: SyncedItem, changes: readonly Change[]): Sync
   return changes.reduce(applyChange, item);
 }
 
-/** O valor atual de cada campo, inclusive os que esta versão não conhece. */
 export function valuesOf(item: SyncedItem): Record<string, unknown> {
   const values: Record<string, unknown> = {};
   for (const [field, state] of Object.entries(item.fields)) values[field] = state.value;
@@ -118,7 +99,6 @@ export function valuesOf(item: SyncedItem): Record<string, unknown> {
   return values;
 }
 
-/** Junta dois estados do mesmo item, campo a campo. */
 function mergeItem(a: SyncedItem, b: SyncedItem): SyncedItem {
   const fields = { ...a.fields };
   for (const [field, state] of Object.entries(b.fields)) {
@@ -127,7 +107,6 @@ function mergeItem(a: SyncedItem, b: SyncedItem): SyncedItem {
   return { id: a.id, fields, focus: { ...a.focus, ...b.focus } };
 }
 
-/** Junção no primeiro login: todos os itens dos dois lados, sem perguntar. */
 export function joinOnFirstLogin(
   local: readonly SyncedItem[],
   remote: readonly SyncedItem[],
@@ -140,14 +119,12 @@ export function joinOnFirstLogin(
   return [...byId.values()];
 }
 
-/** Põe uma Alteração na fila de espera por internet. */
 export function enqueue(queue: readonly Change[], change: Change): Change[] {
   const key = changeKey(change);
   if (queue.some((queued) => changeKey(queued) === key)) return [...queue];
   return [...queue, change];
 }
 
-/** Tira da fila as Alterações que o servidor confirmou. */
 export function acknowledge(queue: readonly Change[], confirmed: readonly Change[]): Change[] {
   const keys = new Set(confirmed.map(changeKey));
   return queue.filter((change) => !keys.has(changeKey(change)));

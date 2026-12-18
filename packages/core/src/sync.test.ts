@@ -63,7 +63,6 @@ describe("relógio lógico híbrido", () => {
 
 describe("aplicar Alterações", () => {
   it("em cada campo vence a mais recente, sem depender da ordem de chegada", () => {
-    // Sem internet, o celular conclui e o computador muda a data.
     const done = change("status", "done", "celular", t0 + 10 * min);
     const date = change("date", "2026-12-12", "computador", t0 + 5 * min);
     const oldDate = change("date", "2026-12-10", "celular", t0 + 1 * min);
@@ -92,7 +91,6 @@ describe("aplicar Alterações", () => {
   });
 
   it("soma o tempo de foco como acréscimo", () => {
-    // O celular foca 10 min e o computador 20 min, os dois sem internet.
     const phone = change("spentSec", 600, "celular", t0 + min);
     const pc = change("spentSec", 1200, "computador", t0 + min);
     expect(valuesOf(applyChanges(created(), [phone, pc])).spentSec).toBe(1800);
@@ -108,7 +106,6 @@ describe("aplicar Alterações", () => {
   });
 
   it("a IA nunca sobrescreve um campo que a pessoa alterou", () => {
-    // A pessoa corrige a data no celular, e depois a IA do computador reclassifica o item.
     const person = change("date", "2026-12-15", "celular", t0 + min);
     const ai = change("date", "2026-12-20", "computador", t0 + 5 * min, "ai");
     const aiType = change("type", "event", "computador", t0 + 5 * min, "ai");
