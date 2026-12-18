@@ -21,7 +21,7 @@ O conector de documentação usa o endpoint público `https://mcp.context7.com/m
 
 ### Issue tracker
 
-As tarefas ficam no GitHub Issues e são acessadas pela CLI `gh`. Consulte `docs/agents/issue-tracker.md` ao criar, buscar ou atualizar uma tarefa.
+As tarefas oficiais ficam no GitHub Issues, acessadas pela CLI `gh`; rascunhos e tarefas locais ficam em `.scratch/`, fora do git. Consulte `docs/agents/issue-tracker.md` ao criar, buscar ou atualizar uma tarefa.
 
 ### Triage labels
 
