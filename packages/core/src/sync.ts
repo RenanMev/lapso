@@ -1,3 +1,4 @@
+import { z } from "zod";
 
 export type Origin = "person" | "ai";
 
@@ -14,6 +15,18 @@ export interface Change {
   device: string;
   origin: Origin;
 }
+
+export const changeSchema = z.object({
+  itemId: z.string().min(1).max(100),
+  field: z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,40}$/),
+  value: z.unknown(),
+  clock: z.object({
+    ms: z.number().int().nonnegative(),
+    counter: z.number().int().nonnegative(),
+  }),
+  device: z.string().min(1).max(100),
+  origin: z.enum(["person", "ai"]),
+}) satisfies z.ZodType<Change>;
 
 interface FieldState {
   value: unknown;

@@ -6,6 +6,7 @@ import {
   acknowledge,
   applyChange,
   applyChanges,
+  changeSchema,
   emptyItem,
   enqueue,
   joinOnFirstLogin,
@@ -39,6 +40,19 @@ function created(): SyncedItem {
     change("date", "2026-12-09", "celular", t0),
   ]);
 }
+
+describe("esquema da Alteração", () => {
+  it("aceita uma Alteração bem formada", () => {
+    const valid = change("title", "Comprar pão", "celular", t0);
+    expect(changeSchema.parse(valid)).toEqual(valid);
+  });
+
+  it("recusa origem desconhecida, relógio negativo e campo com caractere estranho", () => {
+    expect(changeSchema.safeParse({ ...change("title", "x", "celular", t0), origin: "bot" }).success).toBe(false);
+    expect(changeSchema.safeParse(change("title", "x", "celular", -1)).success).toBe(false);
+    expect(changeSchema.safeParse(change("ti tle", "x", "celular", t0)).success).toBe(false);
+  });
+});
 
 describe("relógio lógico híbrido", () => {
   it("avança com o tempo físico e conta eventos no mesmo milissegundo", () => {
