@@ -4,7 +4,7 @@ Prefira a menor alteração que resolva o problema por inteiro. Reaproveite o qu
 
 Use o [guia de contribuição](CONTRIBUTING.md) para localizar o código, entender as convenções de português e escolher as verificações da mudança. O [README](README.md) descreve o comportamento que a pessoa espera do app, inclusive quando a IA está desligada.
 
-Preserve a captura local e a possibilidade de trabalhar offline. Use frases fictícias em testes e em consultas externas. Ao verificar janelas ou atalhos no desktop, considere que o app em desenvolvimento compartilha o banco da instalação.
+Não escreva comentários nem JSDoc no código; só uma linha curta quando o motivo não aparece nele. Preserve a captura local e a possibilidade de trabalhar offline. Use frases fictícias em testes e em consultas externas. Ao verificar janelas ou atalhos no desktop, considere que o app em desenvolvimento compartilha o banco da instalação.
 
 ## Documentação de dependências
 
