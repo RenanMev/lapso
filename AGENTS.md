@@ -15,3 +15,18 @@ Para dúvidas sobre bibliotecas, frameworks, SDKs, APIs, CLIs e serviços de nuv
 Mantenha aqui o que orienta várias tarefas. Quando um procedimento específico começar a se repetir, registre-o em `.agents/skills/<nome>/SKILL.md`, com `name`, `description` e os passos que dependem do projeto. A skill de parser exemplifica o formato.
 
 O conector de documentação usa o endpoint público `https://mcp.context7.com/mcp`. No Codex, se o cliente ainda não oferecer Context7, configure-o uma vez com `codex mcp add context7 --url https://mcp.context7.com/mcp`. Outros clientes podem usar o mesmo endpoint. Credenciais e preferências de modelo ficam no ambiente de cada colaborador.
+
+
+## Agent skills
+
+### Issue tracker
+
+As tarefas ficam no GitHub Issues e são acessadas pela CLI `gh`. Consulte `docs/agents/issue-tracker.md` ao criar, buscar ou atualizar uma tarefa.
+
+### Triage labels
+
+Use as cinco etiquetas padrão. Consulte `docs/agents/triage-labels.md` ao classificar uma tarefa.
+
+### Domain docs
+
+Use um contexto de domínio, com `GLOSSARY.md` na raiz e decisões em `docs/adr/`. Consulte `docs/agents/domain.md` ao explorar ou documentar o domínio.
