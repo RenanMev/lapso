@@ -70,6 +70,7 @@ cargo test
 - **Sem culpa.** Nada de alerta vermelho ou cobrança por atraso.
 - **Textos curtos**, em português do dia a dia.
 - **Mudou o parser? Inclua um teste** com a frase em `parser.test.ts`.
+- **Sem comentários no código.** Nomes claros e testes explicam o que o código faz. Só vale uma linha curta quando o motivo não aparece no código, como o contorno de um bug de biblioteca.
 
 ### Enviar
 
