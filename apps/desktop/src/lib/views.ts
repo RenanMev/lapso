@@ -1,5 +1,5 @@
 import { keysOf } from "./shortcuts";
-import { addDays, at, daysBetween, formatDay, formatDayLong, formatDuration, fromISODate, hasDay, toISODate, type Area, type Item } from "@lapso/core";
+import { addDays, bounds, daysBetween, formatDay, formatDayLong, formatDuration, fromISODate, hasDay, toISODate, type Area, type Item } from "@lapso/core";
 
 export type View = "today" | "inbox" | "upcoming" | "notes";
 
@@ -33,13 +33,7 @@ export interface ViewModel {
 }
 
 /** Duração assumida quando o item não diz. */
-export const durationOf = (i: Item) => i.durationMin ?? (i.type === "event" ? 60 : 30);
-
-export function bounds(i: Item): { start: Date; end: Date } | null {
-  if (!i.date || !i.time) return null;
-  const start = at(i.date, i.time);
-  return { start, end: new Date(start.getTime() + durationOf(i) * 60_000) };
-}
+export { bounds, durationOf } from "@lapso/core";
 
 const isOpen = (i: Item) => i.status === "open";
 const sameLocalDay = (iso: string | null, day: string) => !!iso && toISODate(new Date(iso)) === day;

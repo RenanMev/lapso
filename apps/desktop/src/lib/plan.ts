@@ -1,17 +1,11 @@
-import { at, hasDay, toHHMM, toISODate, type Item } from "@lapso/core";
-import { bounds, buildView, durationOf } from "./views";
+import { agenda, at, bounds, durationOf, freeSlots, toHHMM, toISODate, type Item } from "@lapso/core";
+import { buildView } from "./views";
 
-const DAY_START = "08:00";
-const DAY_END = "20:00";
-const STEP_MS = 15 * 60_000;
+export { agenda, freeSlots, type Slot } from "@lapso/core";
+
 /** Respiro depois de cada evento, ao planejar. */
 const REST_MIN = 15;
 const SUGGESTED = 3;
-
-export interface Slot {
-  start: Date;
-  end: Date;
-}
 
 /** Quando a pessoa quer fazer a tarefa: num horário livre, numa situação ou depois de um evento. */
 export interface When {
@@ -37,15 +31,6 @@ export interface DayPlan {
   unfit: Item[];
   usedMin: number;
   freeMin: number;
-}
-
-export function agenda(items: Item[], now: Date): Item[] {
-  const day = toISODate(now);
-  return items
-    .filter(
-      (i) => i.status === "open" && !i.inInbox && hasDay(i) && i.date === day && i.time && bounds(i)!.end > now,
-    )
-    .sort((a, b) => a.time!.localeCompare(b.time!));
 }
 
 /** Tarefa já feita, com o tempo que levou. */
@@ -86,23 +71,6 @@ export const usualOf = (i: Item, usual: ReadonlyMap<string, Usual>) =>
   i.durationMin === null ? usual.get(titleKey(i.title)) : undefined;
 
 export const minutesOf = (i: Item, usual: ReadonlyMap<string, Usual>) => usualOf(i, usual)?.min ?? durationOf(i);
-
-export function freeSlots(items: Item[], now: Date, restMin = 0): Slot[] {
-  const day = toISODate(now);
-  const dayEnd = at(day, DAY_END);
-  let cursor = Math.max(at(day, DAY_START).getTime(), Math.ceil(now.getTime() / STEP_MS) * STEP_MS);
-  const slots: Slot[] = [];
-  const busy = agenda(items, now).map((i) => {
-    const { start, end } = bounds(i)!;
-    return { start, end: i.type === "event" ? new Date(end.getTime() + restMin * 60_000) : end };
-  });
-  for (const { start, end } of [...busy, { start: dayEnd, end: dayEnd }]) {
-    const slotEnd = Math.min(start.getTime(), dayEnd.getTime());
-    if (slotEnd > cursor) slots.push({ start: new Date(cursor), end: new Date(slotEnd) });
-    cursor = Math.max(cursor, end.getTime());
-  }
-  return slots;
-}
 
 export function plannable(items: Item[], now: Date): Item[] {
   return buildView("today", items, now, null)

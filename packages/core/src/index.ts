@@ -11,3 +11,4 @@ export * from "./audio";
 export * from "./needsAi";
 export * from "./agent";
 export * from "./sync";
+export * from "./freeSlots";
